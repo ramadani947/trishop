@@ -32,6 +32,14 @@ MidtransConfig::$serverKey    = MIDTRANS_SERVER_KEY;
 MidtransConfig::$clientKey    = MIDTRANS_CLIENT_KEY;
 MidtransConfig::$isProduction = MIDTRANS_IS_PRODUCTION;
 
+// Kirim URL webhook pada setiap pembuatan transaksi Snap. Dengan demikian
+// notifikasi DANA tetap menuju instance Railway ini walaupun Payment
+// Notification URL di dashboard belum diisi atau masih menunjuk localhost.
+define('MIDTRANS_NOTIFICATION_URL', env_or(
+    'MIDTRANS_NOTIFICATION_URL',
+    BASE_URL . '/payment/callback.php'
+));
+
 // Sanitasi bawaan SDK: memotong panjang field dan membuang karakter
 // yang tidak diizinkan Midtrans pada item_details dan customer_details.
 MidtransConfig::$isSanitized  = true;
@@ -51,6 +59,24 @@ function midtrans_buat_snap_token(array $payload)
         return ['sukses' => false, 'token' => null, 'pesan' => 'Midtrans belum dikonfigurasi. Hubungi administrator.'];
     }
 
+    // DANA memiliki parameter redirect tersendiri. Parameter callbacks.finish
+    // saja tidak cukup untuk semua alur DANA. Sertakan order_id supaya halaman
+    // selesai tidak perlu menebak transaksi terakhir milik pelanggan.
+    $orderId = (string) ($payload['transaction_details']['order_id'] ?? '');
+    if ($orderId !== '' && empty($payload['dana']['callback_url'])) {
+        $finishUrl = $payload['callbacks']['finish'] ?? BASE_URL . '/payment/selesai.php';
+        $separator = strpos($finishUrl, '?') === false ? '?' : '&';
+        $payload['dana']['callback_url'] = $finishUrl . $separator
+            . 'order_id=' . rawurlencode($orderId);
+    }
+
+    // ApiRequestor menambahkan override ke Config::$curlOptions. Simpan dan
+    // pulihkan konfigurasi agar header webhook tidak menumpuk atau terbawa ke
+    // permintaan Get Status berikutnya dalam request PHP yang sama.
+    $overrideSebelumnya = MidtransConfig::$overrideNotifUrl;
+    $curlOptionsSebelumnya = MidtransConfig::$curlOptions;
+    MidtransConfig::$overrideNotifUrl = MIDTRANS_NOTIFICATION_URL;
+
     try {
         $response = Snap::createTransaction($payload);
 
@@ -64,6 +90,9 @@ function midtrans_buat_snap_token(array $payload)
         // Pesan dari SDK resmi menyertakan isi respons API Midtrans,
         // sehingga lebih rinci dibanding versi cURL manual sebelumnya.
         return ['sukses' => false, 'token' => null, 'pesan' => $ex->getMessage()];
+    } finally {
+        MidtransConfig::$overrideNotifUrl = $overrideSebelumnya;
+        MidtransConfig::$curlOptions = $curlOptionsSebelumnya;
     }
 }
 
@@ -190,7 +219,25 @@ function midtrans_sinkronkan_status(PDO $pdo, $orderId)
         return null;
     }
 
-    $trx = \Midtrans\Transaction::status($orderId);
+    // Berbeda dari metode lain, Get Status DANA mengharuskan transaction_id,
+    // bukan order_id. ID tersebut dikirim Midtrans pada notifikasi pending dan
+    // sudah tersimpan dalam raw_notification oleh midtrans_terapkan_status().
+    $idStatus = $orderId;
+    $stmt = $pdo->prepare(
+        "SELECT raw_notification FROM pembayaran WHERE order_id_midtrans = ?"
+    );
+    $stmt->execute([$orderId]);
+    $rawSebelumnya = $stmt->fetchColumn();
+    if (is_string($rawSebelumnya) && $rawSebelumnya !== '') {
+        $notifikasiSebelumnya = json_decode($rawSebelumnya, true);
+        if (is_array($notifikasiSebelumnya)
+            && ($notifikasiSebelumnya['payment_type'] ?? null) === 'dana'
+            && !empty($notifikasiSebelumnya['transaction_id'])) {
+            $idStatus = $notifikasiSebelumnya['transaction_id'];
+        }
+    }
+
+    $trx = \Midtrans\Transaction::status($idStatus);
 
     return midtrans_terapkan_status(
         $pdo,
