@@ -629,7 +629,42 @@ function pindahBilaStatusBerubah() {
         .catch(function () { /* diabaikan, pelanggan tetap di halaman ini */ });
 }
 
+/**
+ * Pengecekan otomatis berkala (polling) setiap 30 detik selama pelanggan
+ * masih berada di halaman pembayaran. Ini menangani kasus pelanggan membayar
+ * di luar popup (mis. scan QRIS dari ponsel) tanpa kembali ke popup Snap,
+ * sehingga status pesanan diperbarui tanpa harus memuat ulang halaman.
+ */
+var timerPolling = null;
+function mulaiPollingStatus() {
+    if (timerPolling) return;
+    timerPolling = setInterval(function () {
+        periksaStatus()
+            .then(function (d) {
+                if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
+                    clearInterval(timerPolling);
+                    timerPolling = null;
+                    keDaftarPesanan();
+                }
+            })
+            .catch(function () { /* diabaikan, coba lagi pada siklus berikutnya */ });
+    }, 30000);
+}
+
+function hentikanPollingStatus() {
+    if (timerPolling) {
+        clearInterval(timerPolling);
+        timerPolling = null;
+    }
+}
+
 document.getElementById('lihatPesananSetelahBayar').addEventListener('click', keDaftarPesanan);
+
+// Mulai pengecekan otomatis berkala saat halaman pembayaran siap.
+mulaiPollingStatus();
+
+// Hentikan polling saat pelanggan meninggalkan halaman (mencegah request terusan).
+window.addEventListener('beforeunload', hentikanPollingStatus);
 
 document.getElementById('btn-bayar').addEventListener('click', function () {
     snap.pay(<?= json_encode($snapToken) ?>, {
