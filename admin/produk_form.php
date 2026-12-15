@@ -1,0 +1,465 @@
+<?php
+/**
+ * Form tambah dan edit produk ready stock.
+ * Mode edit aktif apabila parameter id tersedia pada URL.
+ */
+
+require_once __DIR__ . '/../includes/init.php';
+
+wajib_admin();
+
+$id      = (int) ($_GET['id'] ?? 0);
+$isEdit  = $id > 0;
+$error   = '';
+
+// Daftar template desain aktif untuk preview per warna.
+$daftarTemplate = [];
+if ($isEdit) {
+    $daftarTemplate = $pdo->query("SELECT * FROM template_desain WHERE status = 'aktif' ORDER BY id")->fetchAll();
+}
+
+$data = [
+    'nama_produk' => '',
+    'deskripsi'   => '',
+    'harga'       => '',
+    'gambar'      => null,
+    'status'      => 'aktif',
+];
+
+// Muat data lama saat mode edit.
+if ($isEdit) {
+    $stmt = $pdo->prepare("SELECT * FROM produk WHERE id = ?");
+    $stmt->execute([$id]);
+    $produkLama = $stmt->fetch();
+
+    if (!$produkLama) {
+        set_flash('danger', 'Produk tidak ditemukan.');
+        redirect(BASE_URL . '/admin/produk.php');
+    }
+    $data = $produkLama;
+}
+
+// --- Kelola warna preview produk ---------------------------------------
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)) {
+    if (!$isEdit) {
+        set_flash('danger', 'Simpan produk terlebih dahulu sebelum menambahkan warna preview.');
+        redirect(BASE_URL . '/admin/produk_form.php');
+    }
+
+    $warnaId = (int) ($_POST['warna_id'] ?? 0);
+    $previewsInput = $_FILES['template_preview'] ?? [];
+    $hapusPreviews = $_POST['hapus_template_preview'] ?? [];
+
+    $stmt = $pdo->prepare('SELECT * FROM produk_warna WHERE id = ? AND produk_id = ?');
+    $stmt->execute([$warnaId, $id]);
+    $warnaLama = $warnaId ? $stmt->fetch() : null;
+
+    if (($_POST['aksi'] ?? '') === 'warna_hapus') {
+        if ($warnaLama) {
+            // Bersihkan file terkait warna sebelum baris dihapus.
+            hapus_file('preview', $warnaLama['gambar_preview'] ?? null);
+            hapus_file('preview-png', $warnaLama['gambar_template_preview'] ?? null);
+
+            // Hapus preview template desain yang merujuk warna ini beserta
+            // berkas pratinjau desainnya, lalu hapus baris warna itu sendiri.
+            $stmt = $pdo->prepare("SELECT file_preview FROM template_desain_preview WHERE warna_id = ?");
+            $stmt->execute([$warnaId]);
+            foreach ($stmt->fetchAll() as $tp) {
+                hapus_file('desain', $tp['file_preview'] ?? null);
+            }
+            $pdo->prepare("DELETE FROM template_desain_preview WHERE warna_id = ?")
+                ->execute([$warnaId]);
+
+            $pdo->prepare('DELETE FROM produk_warna WHERE id = ? AND produk_id = ?')
+                ->execute([$warnaId, $id]);
+        }
+        redirect(BASE_URL . '/admin/produk_form.php?id=' . $id);
+    }
+
+    $namaWarna = trim($_POST['nama_warna'] ?? '');
+    $kodeWarna = trim($_POST['kode_warna'] ?? '');
+    $stokWarna = (int) ($_POST['stok_warna'] ?? 0);
+    $statusWarna = status_aktif_dari_post('status_warna');
+    $fileLama = $warnaLama['gambar_preview'] ?? null;
+    $unggahan = $_FILES['gambar_preview'] ?? null;
+    $gambarPreview = $fileLama;
+    $galatUpload = '';
+    // Hapus gambar preview: berkas dihapus setelah data warna berhasil disimpan.
+    $berkasPreviewDihapus = null;
+    if ($warnaLama && !empty($_POST['hapus_gambar_preview'])) {
+        $berkasPreviewDihapus = $fileLama;
+        $gambarPreview = null;
+    }
+    if (is_array($unggahan) && ($unggahan['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+        $fileBaru = upload_file($unggahan, 'preview', 2097152, 'preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
+        if ($fileBaru === false) {
+            $galatUpload = 'Gambar preview gagal diunggah. Gunakan JPG, PNG, atau WEBP maksimal 2 MB.';
+        } else {
+            $gambarPreview = $fileBaru;
+        }
+    }
+
+    $templateLama = $warnaLama['gambar_template_preview'] ?? null;
+    $unggahanTemplate = $_FILES['gambar_template_png'] ?? null;
+    $hapusTemplate = !empty($_POST['hapus_template_png']);
+
+    if ($hapusTemplate && $templateLama) {
+        hapus_file('preview-png', $templateLama);
+        $templateLama = null;
+    }
+
+    [$gambarTemplate, $galatTemplate] = ganti_file_png($unggahanTemplate, 'preview-png', $templateLama, 'template-preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
+
+    if (!$warnaLama && $warnaId > 0) {
+        $error = 'Warna tidak ditemukan untuk produk ini.';
+    } elseif ($namaWarna === '') {
+        $error = 'Nama warna wajib diisi.';
+    } elseif (!is_numeric($stokWarna) || $stokWarna < 0) {
+        $error = 'Stok warna harus berupa angka nol atau lebih.';
+    } elseif (!preg_match('/^#[0-9A-Fa-f]{6}$/', $kodeWarna)) {
+        $error = 'Kode warna harus berformat HEX, contoh #d62828.';
+    } elseif ($galatUpload !== '') {
+        $error = $galatUpload;
+    } elseif ($galatTemplate !== '') {
+        $error = $galatTemplate;
+    } elseif (!$warnaLama && !$gambarPreview) {
+        $error = 'Gambar preview wajib diunggah saat menambahkan warna.';
+    }
+
+    if ($error === '') {
+        if ($berkasPreviewDihapus && $berkasPreviewDihapus !== $gambarPreview) {
+            hapus_file('preview', $berkasPreviewDihapus);
+        }
+        if ($warnaLama) {
+            $pdo->prepare('UPDATE produk_warna SET nama_warna = ?, kode_warna = ?, stok = ?, gambar_preview = ?, gambar_template_preview = ?, status = ? WHERE id = ? AND produk_id = ?')
+                ->execute([$namaWarna, $kodeWarna, $stokWarna, $gambarPreview, $gambarTemplate, $statusWarna, $warnaId, $id]);
+            $warnaIdSimpan = $warnaId;
+        } else {
+            $pdo->prepare('INSERT INTO produk_warna (produk_id, nama_warna, kode_warna, stok, gambar_preview, gambar_template_preview, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$id, $namaWarna, $kodeWarna, $stokWarna, $gambarPreview, $gambarTemplate, $statusWarna]);
+            $warnaIdSimpan = (int) $pdo->lastInsertId();
+        }
+
+        // --- Simpan preview template desain per warna ---
+        $stmt = $pdo->prepare("SELECT * FROM template_desain_preview WHERE warna_id = ?");
+        $stmt->execute([$warnaIdSimpan]);
+        $previewAda = [];
+        foreach ($stmt->fetchAll() as $baris) {
+            $previewAda[(int) $baris['template_desain_id']] = $baris;
+        }
+
+        foreach ($daftarTemplate as $tpl) {
+            $tplId = (int) $tpl['id'];
+
+            $fileInput = null;
+            if (!empty($previewsInput['name'][$tplId]) && ($previewsInput['error'][$tplId] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $fileInput = [
+                    'name'     => $previewsInput['name'][$tplId],
+                    'type'     => $previewsInput['type'][$tplId] ?? '',
+                    'tmp_name' => $previewsInput['tmp_name'][$tplId] ?? '',
+                    'error'    => $previewsInput['error'][$tplId] ?? UPLOAD_ERR_NO_FILE,
+                    'size'     => $previewsInput['size'][$tplId] ?? 0,
+                ];
+            }
+
+            $hapus = !empty($hapusPreviews[$tplId]);
+
+            $existing = $previewAda[$tplId] ?? false;
+
+            if ($hapus && $existing) {
+                hapus_file('desain', $existing['file_preview']);
+                $pdo->prepare("DELETE FROM template_desain_preview WHERE template_desain_id = ? AND warna_id = ?")
+                    ->execute([$tplId, $warnaIdSimpan]);
+            } elseif ($fileInput && $fileInput['error'] === UPLOAD_ERR_OK) {
+                $fileBaru = upload_file($fileInput, 'desain', 2097152, 'preview-desain-' . $tpl['nama_desain'] . '-' . $namaWarna . '-' . $data['nama_produk']);
+                if ($fileBaru === false) {
+                    $error = 'Preview template desain ' . $tpl['nama_desain'] . ' gagal diunggah. Gunakan JPG, PNG, atau WEBP maksimal 2 MB.';
+                } else {
+                    if ($existing) {
+                        if ($existing['file_preview'] && berkas_unggahan_ada('desain', $existing['file_preview'])) {
+                            hapus_file('desain', $existing['file_preview']);
+                        }
+                        $pdo->prepare("UPDATE template_desain_preview SET file_preview = ?, status = 'aktif' WHERE template_desain_id = ? AND warna_id = ?")
+                            ->execute([$fileBaru, $tplId, $warnaIdSimpan]);
+                    } else {
+                        $pdo->prepare("INSERT INTO template_desain_preview (template_desain_id, warna_id, file_preview, status) VALUES (?, ?, ?, 'aktif')")
+                            ->execute([$tplId, $warnaIdSimpan, $fileBaru]);
+                    }
+                }
+            }
+
+            if ($error !== '') {
+                break;
+            }
+        }
+
+        if ($error === '') {
+            set_flash('success', 'Warna preview berhasil disimpan.');
+            redirect(BASE_URL . '/admin/produk_form.php?id=' . $id);
+        }
+    }
+}
+
+// --- Proses simpan ------------------------------------------------------
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)) {
+    $data['nama_produk'] = trim($_POST['nama_produk'] ?? '');
+    $data['deskripsi']   = trim($_POST['deskripsi'] ?? '');
+    $data['harga']       = $_POST['harga'] ?? '';
+    $data['status']      = status_aktif_dari_post();
+
+    if ($data['nama_produk'] === '') {
+        $error = 'Nama produk wajib diisi.';
+    } elseif (!is_numeric($data['harga']) || (float) $data['harga'] <= 0) {
+        $error = 'Harga harus berupa angka lebih besar dari nol.';
+    }
+
+    // Proses unggah gambar bila ada file baru. Berkas lama baru dibuang setelah
+    // data produk berhasil disimpan ke basis data.
+    $namaGambar = $data['gambar'];
+    $gambarLamaUntukDihapus = null;
+
+    if ($error === '') {
+        $adaUnggahanBaru = is_array($_FILES['gambar'] ?? null)
+            && ($_FILES['gambar']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+        if ($isEdit && !empty($_POST['hapus_gambar_produk']) && !$adaUnggahanBaru && $data['gambar']) {
+            // Hapus gambar produk tanpa menggantinya.
+            hapus_file('produk', $data['gambar']);
+            $namaGambar = null;
+        } elseif ($adaUnggahanBaru) {
+            $namaBaru = upload_file($_FILES['gambar'], 'produk', 2097152, 'produk-' . $data['nama_produk']);
+            if ($namaBaru === false) {
+                $error = 'Gambar produk gagal diunggah. Gunakan format JPG, PNG, atau WEBP maksimal 2 MB.';
+            } else {
+                $namaGambar = $namaBaru;
+                $gambarLamaUntukDihapus = $data['gambar'];
+            }
+        }
+    }
+
+    if ($error === '') {
+        if ($isEdit) {
+            $stmt = $pdo->prepare(
+                "UPDATE produk
+                 SET nama_produk = ?, deskripsi = ?, harga = ?, gambar = ?, status = ?
+                 WHERE id = ?"
+            );
+            $stmt->execute([
+                $data['nama_produk'], $data['deskripsi'], $data['harga'],
+                $namaGambar, $data['status'], $id,
+            ]);
+            set_flash('success', 'Produk berhasil diperbarui.');
+        } else {
+            $stmt = $pdo->prepare(
+                "INSERT INTO produk (nama_produk, deskripsi, harga, gambar, status)
+                 VALUES (?, ?, ?, ?, ?)"
+            );
+            $stmt->execute([
+                $data['nama_produk'], $data['deskripsi'], $data['harga'],
+                $namaGambar, $data['status'],
+            ]);
+            set_flash('success', 'Produk berhasil ditambahkan.');
+        }
+
+        // Hapus berkas gambar lama setelah data tersimpan ke basis data.
+        if ($gambarLamaUntukDihapus !== null) {
+            hapus_file('produk', $gambarLamaUntukDihapus);
+        }
+
+        redirect(BASE_URL . '/admin/produk.php');
+    }
+}
+
+$warnaEditId = (int) ($_GET['edit_warna'] ?? 0);
+$stmtWarnaEdit = $pdo->prepare('SELECT * FROM produk_warna WHERE id = ? AND produk_id = ?');
+$stmtWarnaEdit->execute([$warnaEditId, $id]);
+$warnaEdit = $warnaEditId ? ($stmtWarnaEdit->fetch() ?: null) : null;
+
+$previewTemplate = [];
+if ($warnaEdit) {
+    $stmt = $pdo->prepare('SELECT * FROM template_desain_preview WHERE warna_id = ?');
+    $stmt->execute([(int) $warnaEdit['id']]);
+    foreach ($stmt->fetchAll() as $baris) {
+        $previewTemplate[(int) $baris['template_desain_id']] = $baris;
+    }
+}
+
+$daftarWarna = [];
+if ($isEdit) {
+    $stmt = $pdo->prepare('SELECT * FROM produk_warna WHERE produk_id = ? ORDER BY id DESC');
+    $stmt->execute([$id]);
+    $daftarWarna = $stmt->fetchAll();
+}
+
+$judulHalaman = $isEdit ? 'Edit Produk' : 'Tambah Produk';
+$menuAktif    = 'produk';
+require_once __DIR__ . '/../includes/admin_header.php';
+?>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body p-4">
+
+                <?php if ($error): ?>
+                    <div class="alert alert-danger py-2"><?= e($error) ?></div>
+                <?php endif; ?>
+
+                <form method="post" enctype="multipart/form-data"><?= csrf_field() ?>
+
+                    <div class="mb-3">
+                        <label for="nama_produk" class="form-label">Nama Produk</label>
+                        <input type="text" class="form-control" id="nama_produk" name="nama_produk"
+                               value="<?= e($data['nama_produk']) ?>" required autofocus>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="deskripsi" class="form-label">
+                            Deskripsi <span class="text-muted">(opsional)</span>
+                        </label>
+                        <textarea class="form-control" id="deskripsi" name="deskripsi"
+                                  rows="3"><?= e($data['deskripsi']) ?></textarea>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-12 mb-3">
+                            <label for="harga" class="form-label">Harga (Rp)</label>
+                            <input type="number" class="form-control" id="harga" name="harga"
+                                   min="1" step="1" value="<?= e($data['harga']) ?>" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="gambar" class="form-label">
+                            Gambar Produk
+                            <?php if ($isEdit): ?>
+                                <span class="text-muted">(kosongkan bila tidak diganti)</span>
+                            <?php endif; ?>
+                        </label>
+                        <input type="file" class="form-control" id="gambar" name="gambar"
+                               accept="image/jpeg,image/png,image/webp">
+                        <div class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
+
+                        <?php if ($isEdit && $data['gambar']): ?>
+                            <img src="<?= BASE_URL ?>/uploads/produk/<?= e($data['gambar']) ?>"
+                                 alt="" class="rounded mt-2"
+                                 style="width: 120px; height: 120px; object-fit: cover;">
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="hapus_gambar_produk"
+                                       name="hapus_gambar_produk" value="1">
+                                <label class="form-check-label small" for="hapus_gambar_produk">Hapus gambar produk</label>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="status" class="form-label">Status</label>
+                        <select class="form-select" id="status" name="status">
+                            <option value="aktif"    <?= $data['status'] === 'aktif'    ? 'selected' : '' ?>>Aktif (tampil di katalog)</option>
+                            <option value="nonaktif" <?= $data['status'] === 'nonaktif' ? 'selected' : '' ?>>Nonaktif (disembunyikan)</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary">
+                        <?= $isEdit ? 'Simpan Perubahan' : 'Simpan Produk' ?>
+                    </button>
+                    <a href="<?= BASE_URL ?>/admin/produk.php" class="btn btn-outline-secondary">Batal</a>
+
+                </form>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php if ($isEdit): ?>
+<div class="card mt-4">
+    <div class="card-header">Warna & Gambar Preview Custom Order</div>
+    <div class="card-body">
+        <p class="small text-muted">Tambahkan gambar tas untuk tiap warna. Gambar preview ditampilkan di panel warna; PNG template di bawah dipakai sebagai tas kosong di belakang desain pelanggan di panel preview desain.</p>
+        <?php if ($error && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)): ?>
+            <div class="alert alert-danger py-2"><?= e($error) ?></div>
+        <?php endif; ?>
+        <form method="post" enctype="multipart/form-data" class="row g-3 align-items-start mb-4" id="form-warna"><?= csrf_field() ?>
+            <input type="hidden" name="aksi" value="warna_simpan">
+            <input type="hidden" name="warna_id" value="<?= (int) ($warnaEdit['id'] ?? 0) ?>">
+            <div class="col-md-4"><label class="form-label" for="nama_warna">Nama warna</label><input class="form-control" id="nama_warna" name="nama_warna" value="<?= e($warnaEdit['nama_warna'] ?? '') ?>" required></div>
+            <div class="col-md-3"><label class="form-label" for="kode_warna">Kode swatch</label><input class="form-control form-control-color w-100" type="color" id="kode_warna" name="kode_warna" value="<?= e($warnaEdit['kode_warna'] ?? '#d62828') ?>" required></div>
+            <div class="col-md-2"><label class="form-label" for="stok_warna">Stok</label><input class="form-control" id="stok_warna" name="stok_warna" type="number" min="0" value="<?= (int) ($warnaEdit['stok'] ?? 0) ?>" required></div>
+            <div class="col-md-3"><label class="form-label" for="status_warna">Status</label><select class="form-select" id="status_warna" name="status_warna"><option value="aktif" <?= ($warnaEdit['status'] ?? 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option><option value="nonaktif" <?= ($warnaEdit['status'] ?? '') === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option></select></div>
+            <div class="col-md-6"><label class="form-label" for="gambar_preview">Gambar preview</label><input class="form-control" type="file" id="gambar_preview" name="gambar_preview" accept="image/jpeg,image/png,image/webp" <?= $warnaEdit ? '' : 'required' ?>><div class="form-text"><?= $warnaEdit ? 'Kosongkan bila gambar tidak diganti.' : 'Wajib untuk warna baru.' ?></div><?php if ($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview'])): ?><div class="mt-1"><img src="<?= BASE_URL ?>/uploads/preview/<?= e($warnaEdit['gambar_preview']) ?>" alt="Preview" class="border rounded" style="width:64px;height:54px;object-fit:contain"></div><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_gambar_preview" name="hapus_gambar_preview" value="1"><label class="form-check-label small" for="hapus_gambar_preview">Hapus gambar preview</label></div><?php endif; ?></div>
+            <div class="col-md-6"><label class="form-label" for="gambar_template_png">PNG template desain (tas kosong)</label><input class="form-control" type="file" id="gambar_template_png" name="gambar_template_png" accept="image/png"><div class="form-text">PNG transparan untuk background panel preview desain. Opsional; kalau kosong, preview desain memakai gambar preview di atas.</div><?php if ($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview'])): ?><div class="mt-1"><img src="<?= BASE_URL ?>/uploads/preview-png/<?= e($warnaEdit['gambar_template_preview']) ?>" alt="Template" class="border rounded" style="width:64px;height:54px;object-fit:contain"></div><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_template_png" name="hapus_template_png" value="1"><label class="form-check-label small" for="hapus_template_png">Hapus template</label></div><?php endif; ?></div>
+            <div class="col-12 d-flex justify-content-end align-items-center gap-2"><?php if ($warnaEdit): ?><a class="btn btn-sm btn-link" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>#form-warna">Batal</a><?php endif; ?><button class="btn btn-primary px-4"><?= $warnaEdit ? 'Simpan warna' : 'Tambah warna' ?></button></div>
+            <div class="col-12">
+                <hr class="my-3">
+                <label class="form-label fw-semibold">Preview Template Desain per Warna</label>
+                <p class="form-text small text-muted">Unggah preview desain untuk setiap template pada warna ini (contoh: Desain Wisuda, Desain Ulang Tahun). Preview ditampilkan pelanggan saat memilih template tersebut di panel custom order.</p>
+                <div class="row g-3">
+                    <?php foreach ($daftarTemplate as $tpl): ?>
+                        <?php
+                        $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null;
+                        ?>
+                        <div class="col-md-4 col-sm-6">
+                            <div class="card h-100 border">
+                                <div class="card-body p-3">
+                                    <label class="form-label small d-block mb-2"><?= e($tpl['nama_desain']) ?></label>
+                                    <input type="file" class="form-control form-control-sm mb-2" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp">
+                                    <?php if ($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview'])): ?>
+                                        <img src="<?= BASE_URL ?>/uploads/desain/<?= e($tplPrev['file_preview']) ?>" class="img-thumbnail mb-2" style="max-height: 80px; object-fit: contain;">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="hapus_tpl_<?= (int) $tpl['id'] ?>" name="hapus_template_preview[<?= (int) $tpl['id'] ?>]" value="1">
+                                            <label class="form-check-label small" for="hapus_tpl_<?= (int) $tpl['id'] ?>">Hapus preview</label>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+            <div class="w-100"></div>
+        </form>
+        <?php if ($daftarWarna): ?>
+            <?php
+            $daftarTemplatePreview = [];
+            $warnaIds = array_column($daftarWarna, 'id');
+            $placeholders = implode(',', array_fill(0, count($warnaIds), '?'));
+            $stmt = $pdo->prepare("SELECT tdp.*, td.nama_desain FROM template_desain_preview tdp JOIN template_desain td ON td.id = tdp.template_desain_id WHERE tdp.warna_id IN ($placeholders) AND tdp.status = 'aktif'");
+            $stmt->execute($warnaIds);
+            foreach ($stmt->fetchAll() as $tp) {
+                $daftarTemplatePreview[(int) $tp['warna_id']][] = $tp;
+            }
+            ?>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Preview</th><th>Template PNG</th><th>Preview Template Desain</th><th>Warna</th><th class="text-center">Stok</th><th class="text-center">Status</th><th class="text-end">Aksi</th></tr></thead><tbody>
+            <?php foreach ($daftarWarna as $w): ?><tr>
+                <td><?php if (berkas_unggahan_ada('preview', $w['gambar_preview'])): ?><img src="<?= BASE_URL ?>/uploads/preview/<?= e($w['gambar_preview']) ?>" alt="Preview <?= e($w['nama_warna']) ?>" style="width:64px;height:54px;object-fit:contain"><?php endif; ?></td>
+                <td><?php if (berkas_unggahan_ada('preview-png', $w['gambar_template_preview'])): ?><img src="<?= BASE_URL ?>/uploads/preview-png/<?= e($w['gambar_template_preview']) ?>" alt="Template <?= e($w['nama_warna']) ?>" style="width:64px;height:54px;object-fit:contain"><?php else: ?><span class="text-muted small">—</span><?php endif; ?></td>
+                <td>
+                    <?php $previews = $daftarTemplatePreview[(int) $w['id']] ?? []; ?>
+                    <?php if ($previews): ?>
+                        <?php foreach ($previews as $tp): ?>
+                            <div class="mb-1 d-flex align-items-center gap-1">
+                                <?php if (berkas_unggahan_ada('desain', $tp['file_preview'])): ?>
+                                    <img src="<?= BASE_URL ?>/uploads/desain/<?= e($tp['file_preview']) ?>" alt="Preview" style="width:40px;height:40px;object-fit:contain" class="border rounded">
+                                <?php else: ?>
+                                    <span class="text-muted small">—</span>
+                                <?php endif; ?>
+                                <span class="small text-muted truncate" style="max-width:120px;" title="<?= e($tp['nama_desain']) ?>"><?= e($tp['nama_desain']) ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?><span class="text-muted small">—</span><?php endif; ?>
+                </td>
+                <td><span style="display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:middle;background:<?= e($w['kode_warna']) ?>"></span> <?= e($w['nama_warna']) ?></td>
+                <td class="text-center"><?= (int) $w['stok'] ?></td>
+                <td><?= e(ucfirst($w['status'])) ?></td>
+                <td><div class="d-flex gap-1"><a class="btn btn-sm btn-outline-primary" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>&edit_warna=<?= (int) $w['id'] ?>#form-warna">Edit</a><form method="post" onsubmit="konfirmasiForm(event, this, 'Hapus warna ini?');"><?= csrf_field() ?><input type="hidden" name="aksi" value="warna_hapus"><input type="hidden" name="warna_id" value="<?= (int) $w['id'] ?>"><button class="btn btn-sm btn-outline-danger">Hapus</button></form></div></td>
+            </tr><?php endforeach; ?>
+            </tbody></table></div>
+        <?php else: ?><div class="text-muted small">Belum ada warna preview. Pelanggan tetap dapat memesan, tetapi tidak diminta memilih warna.</div><?php endif; ?>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php require_once __DIR__ . '/../includes/admin_footer.php'; ?>
