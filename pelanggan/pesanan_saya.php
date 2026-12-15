@@ -255,29 +255,54 @@ require_once __DIR__ . '/../includes/header.php';
     if (pesananPending.length === 0) return;
 
     // Segarkan satu pesanan dan reload halaman jika status sudah tidak pending.
-    function segarkanSatu(idPesanan) {
+    function segarkanSatu(idPesanan, tombol) {
+        var labelAsli = tombol.innerHTML;
+        tombol.disabled = true;
+        tombol.innerHTML = 'Mengupdate…';
+
         fetch('<?= BASE_URL ?>/payment/cek_status.php?pesanan=' + idPesanan, {
             credentials: 'same-origin'
         })
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
-                    window.location.reload();
+                tombol.disabled = false;
+                if (d && d.status_pesanan) {
+                    if (d.status_pesanan !== 'menunggu_pembayaran') {
+                        tombol.classList.replace('btn-outline-primary', 'btn-success');
+                        tombol.innerHTML = 'Terupdate';
+                        setTimeout(function () { window.location.reload(); }, 800);
+                    } else {
+                        tombol.classList.replace('btn-outline-primary', 'btn-outline-secondary');
+                        tombol.innerHTML = 'Belum ada update';
+                        setTimeout(function () {
+                            tombol.classList.replace('btn-outline-secondary', 'btn-outline-primary');
+                            tombol.innerHTML = labelAsli;
+                        }, 2000);
+                    }
+                } else {
+                    tombol.innerHTML = labelAsli;
                 }
             })
-            .catch(function () { /* diabaikan, coba lagi pada siklus berikutnya */ });
+            .catch(function () {
+                tombol.disabled = false;
+                tombol.classList.replace('btn-outline-primary', 'btn-outline-danger');
+                tombol.innerHTML = 'Gagal';
+                setTimeout(function () {
+                    tombol.classList.replace('btn-outline-danger', 'btn-outline-primary');
+                    tombol.innerHTML = labelAsli;
+                }, 2000);
+            });
     }
 
     // Tombol segarkan status manual per pesanan.
     tombolSegarkan.forEach(function (tombol) {
         tombol.addEventListener('click', function () {
-            segarkanSatu(tombol.dataset.pesanan);
+            segarkanSatu(tombol.dataset.pesanan, tombol);
         });
     });
 
     // Polling otomatis setiap 30 detik untuk semua pesanan pending.
     var timer = setInterval(function () {
-        var masihAdaPending = false;
         pesananPending.forEach(function (idPesanan) {
             fetch('<?= BASE_URL ?>/payment/cek_status.php?pesanan=' + idPesanan, {
                 credentials: 'same-origin'
