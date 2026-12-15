@@ -67,12 +67,26 @@ $pesananId = (int) $rowPesanan['pesanan_id'];
 $statusPesanan = $rowPesanan['status'];
 $jenisPesanan  = $rowPesanan['jenis_pesanan'];
 
-// Verifikasi utama: tanya langsung ke Midtrans.
+// Verifikasi utama: tanya langsung ke Midtrans. Coba beberapa kali karena
+// metode redirect (DANA, ShopeePay) kadang membuat API Midtrans belum
+// segera merespons saat pelanggan appena kembali ke halaman finish.
 $statusDariMidtrans = null;
-try {
-    $statusDariMidtrans = midtrans_sinkronkan_status($pdo, $orderId);
-} catch (Exception $ex) {
-    error_log('Midtrans Transaction::status gagal (order_id=' . $orderId . '): ' . $ex->getMessage());
+$terjadiKesalahan = null;
+for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
+    try {
+        $statusDariMidtrans = midtrans_sinkronkan_status($pdo, $orderId);
+        $terjadiKesalahan = null;
+        break;
+    } catch (Exception $ex) {
+        $terjadiKesalahan = $ex;
+        error_log('Midtrans Transaction::status gagal percobaan ke-' . $percobaan
+            . ' (order_id=' . $orderId . '): ' . $ex->getMessage());
+        if ($percobaan < 3) {
+            usleep(500000); // jeda 0,5 detik sebelum mencoba lagi
+        }
+    }
+}
+if ($terjadiKesalahan !== null) {
     // Tetap lanjutkan; parameter query dari Midtrans akan dipakai sebagai cadangan di bawah.
 }
 

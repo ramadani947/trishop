@@ -184,6 +184,15 @@ require_once __DIR__ . '/../includes/header.php';
                                 <a href="<?= BASE_URL ?>/pelanggan/checkout.php?pesanan=<?= (int) $p['id'] ?>"
                                    class="btn btn-sm btn-primary">Lanjutkan Pembayaran</a>
 
+                                <!-- Tombol segarkan status meminta Midtrans langsung, berguna
+                                     untuk metode redirect seperti DANA yang tidak bisa
+                                     dicapai polling di halaman checkout setelah pelanggan
+                                     pindah ke aplikasi DANA. -->
+                                <button type="button" class="btn btn-sm btn-outline-primary segarkan-status"
+                                        data-pesanan="<?= (int) $p['id'] ?>">
+                                    Segarkan Status
+                                </button>
+
                                 <!-- Pembatalan ditangani checkout.php, memakai penanganan
                                      yang sama dengan tombol pada halaman pembayaran. -->
                                 <form method="post" action="<?= BASE_URL ?>/pelanggan/checkout.php"
@@ -231,5 +240,64 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
     <?php endif; ?>
+
+<script>
+// Penyegaran otomatis status pembayaran untuk pesanan yang masih
+// menunggu. Berguna untuk metode redirect (DANA, ShopeePay, dsb.) yang
+// memindahkan pelanggan keluar dari halaman checkout, sehingga polling
+// di halaman pembayaran tidak bisa berjalan terus.
+(function () {
+    var tombolSegarkan = document.querySelectorAll('.segarkan-status');
+    var pesananPending = Array.from(tombolSegarkan).map(function (t) {
+        return t.dataset.pesanan;
+    });
+
+    if (pesananPending.length === 0) return;
+
+    // Segarkan satu pesanan dan reload halaman jika status sudah tidak pending.
+    function segarkanSatu(idPesanan) {
+        fetch('<?= BASE_URL ?>/payment/cek_status.php?pesanan=' + idPesanan, {
+            credentials: 'same-origin'
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
+                    window.location.reload();
+                }
+            })
+            .catch(function () { /* diabaikan, coba lagi pada siklus berikutnya */ });
+    }
+
+    // Tombol segarkan status manual per pesanan.
+    tombolSegarkan.forEach(function (tombol) {
+        tombol.addEventListener('click', function () {
+            segarkanSatu(tombol.dataset.pesanan);
+        });
+    });
+
+    // Polling otomatis setiap 30 detik untuk semua pesanan pending.
+    var timer = setInterval(function () {
+        var masihAdaPending = false;
+        pesananPending.forEach(function (idPesanan) {
+            fetch('<?= BASE_URL ?>/payment/cek_status.php?pesanan=' + idPesanan, {
+                credentials: 'same-origin'
+            })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
+                        window.location.reload();
+                    }
+                })
+                .catch(function () { /* diabaikan */ });
+        });
+
+        // Hentikan polling bila tidak ada elemen tombol segarkan lagi
+        // (artinya semua pesanan sudah di-update oleh PHP saat reload).
+        if (!document.querySelector('.segarkan-status')) {
+            clearInterval(timer);
+        }
+    }, 30000);
+})();
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
