@@ -27,7 +27,17 @@ define('DB_NAME', env_or('DB_NAME', 'tri_shop_souvenir'));
 define('DB_USER', env_or('DB_USER', 'root'));
 define('DB_PASS', env_or('DB_PASS', ''));
 
-define('BASE_URL', rtrim(env_or('APP_URL', 'http://localhost/trishop'), '/'));
+/**
+ * Alamat dasar aplikasi. Urutan sumber: APP_URL, lalu domain publik Railway, lalu localhost.
+ * Bila nilainya ditulis tanpa skema (mis. "situs.up.railway.app"), otomatis diberi https://
+ * supaya tidak dianggap path relatif oleh peramban.
+ */
+$alamatDasar = env_or('APP_URL', env_or('RAILWAY_PUBLIC_DOMAIN', 'http://localhost/trishop'));
+if (!preg_match('#^https?://#i', $alamatDasar)) {
+    $alamatDasar = 'https://' . ltrim($alamatDasar, '/');
+}
+define('BASE_URL', rtrim($alamatDasar, '/'));
+unset($alamatDasar);
 define('UPLOAD_PATH', __DIR__ . '/../uploads/');
 
 /** Batas minimum pemesanan custom order sesuai batasan masalah. */

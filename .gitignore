@@ -1,7 +1,0 @@
-.claude/
-graphify-out/
-CLAUDE.md
-uploads/*
-database/*.sql
-.env
-*.rar

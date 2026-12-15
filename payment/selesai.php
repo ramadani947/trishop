@@ -49,29 +49,65 @@ if ($orderId === '') {
 // Pastikan pembayaran memang milik pelanggan yang sedang login, sekaligus
 // mencegah order_id milik orang lain dipakai untuk mengintip status.
 $stmt = $pdo->prepare(
-    "SELECT p.status
+    "SELECT p.id AS pesanan_id, p.status, p.jenis_pesanan
      FROM pembayaran b
      JOIN pesanan p ON p.id = b.pesanan_id
      WHERE b.order_id_midtrans = ? AND p.user_id = ?"
 );
 $stmt->execute([$orderId, $user['id']]);
-$statusPesanan = $stmt->fetchColumn();
+$rowPesanan = $stmt->fetch();
 
-if ($statusPesanan === false) {
+if ($rowPesanan === false) {
     // Tidak ada yang bisa diperiksa. Pelanggan tidak perlu ditakut-takuti:
     // webhook Midtrans tetap memperbarui status pesanan tanpa halaman ini.
     redirect($tujuan);
 }
 
-try {
-    $statusPesanan = midtrans_sinkronkan_status($pdo, $orderId);
+$pesananId = (int) $rowPesanan['pesanan_id'];
+$statusPesanan = $rowPesanan['status'];
+$jenisPesanan  = $rowPesanan['jenis_pesanan'];
 
+// Verifikasi utama: tanya langsung ke Midtrans.
+$statusDariMidtrans = null;
+try {
+    $statusDariMidtrans = midtrans_sinkronkan_status($pdo, $orderId);
 } catch (Exception $ex) {
     error_log('Midtrans Transaction::status gagal (order_id=' . $orderId . '): ' . $ex->getMessage());
-    set_flash('warning', 'Tidak dapat memverifikasi pembayaran dengan Midtrans. Status pesanan akan diperbarui otomatis oleh webhook.');
-    // Transaksi bisa saja belum tercatat pada Core API Midtrans. Status yang
-    // sudah tersimpan di basis data tetap dipakai, karena webhook umumnya
-    // sudah memperbaruinya lebih dulu.
+    // Tetap lanjutkan; parameter query dari Midtrans akan dipakai sebagai cadangan di bawah.
+}
+
+// Cadangan bila API Midtrans tidak dapat dijangkau: gunakan
+// transaction_status yang Midtrans sertakan pada URL pengalihan
+// (finish). Ini menangani transaksi expired / cancel yang dikembalikan
+// ke toko tanpa melalui webhook.
+if ($statusDariMidtrans === null && isset($_GET['transaction_status'])) {
+    $statusDariMidtrans = midtrans_status_ke_pesanan(
+        $_GET['transaction_status'],
+        $_GET['fraud_status'] ?? null,
+        $jenisPesanan
+    );
+    if ($statusDariMidtrans !== null && $statusDariMidtrans !== $statusPesanan) {
+        try {
+            $pdo->beginTransaction();
+            $pdo->prepare(
+                "UPDATE pembayaran SET status_pembayaran = ? WHERE order_id_midtrans = ?"
+            )->execute([$_GET['transaction_status'], $orderId]);
+            if ($statusDariMidtrans !== 'canceled' && $statusPesanan === 'menunggu_pembayaran') {
+                $pdo->prepare(
+                    "UPDATE pesanan SET status = ? WHERE id = ? AND status = 'menunggu_pembayaran'"
+                )->execute([$statusDariMidtrans, $pesananId]);
+            }
+            $pdo->commit();
+            $statusPesanan = $statusDariMidtrans;
+        } catch (PDOException $ex) {
+            $pdo->rollBack();
+            error_log('Gagal menerapkan status dari parameter query (order_id=' . $orderId . '): ' . $ex->getMessage());
+        }
+    } elseif ($statusDariMidtrans !== null) {
+        $statusPesanan = $statusDariMidtrans;
+    }
+} elseif ($statusDariMidtrans !== null) {
+    $statusPesanan = $statusDariMidtrans;
 }
 
 if ($statusPesanan === 'diproses') {

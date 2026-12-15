@@ -5,11 +5,33 @@
  */
 
 require_once __DIR__ . '/../includes/init.php';
+require_once __DIR__ . '/../includes/midtrans.php';
 
 wajib_pelanggan();
 
 $user   = user_aktif();
 $filter = $_GET['status'] ?? 'semua';
+
+// Sinkronkan status semua pesanan yang masih menunggu pembayaran agar
+// status terupdate walaupun pelanggan pindah halaman selama pembayaran
+// dan webhook Midtrans belum sampai ke server (webhook tidak dapat
+// mencapai server yang berjalan di lingkungan terisolasi / localhost).
+$stmtSync = $pdo->prepare(
+    "SELECT b.order_id_midtrans
+     FROM pembayaran b
+     JOIN pesanan p ON p.id = b.pesanan_id
+     WHERE p.user_id = ? AND p.status = 'menunggu_pembayaran'
+       AND b.order_id_midtrans IS NOT NULL AND b.order_id_midtrans <> ''"
+);
+$stmtSync->execute([$user['id']]);
+foreach ($stmtSync->fetchAll(PDO::FETCH_COLUMN) as $orderId) {
+    try {
+        midtrans_sinkronkan_status($pdo, $orderId);
+    } catch (Exception $ex) {
+        error_log('Sinkronisasi status pesanan gagal (order_id=' . $orderId . '): ' . $ex->getMessage());
+        // Satu pesanan gagal tidak boleh merusak tampilan halaman.
+    }
+}
 
 $where = "WHERE p.user_id = ?";
 $params = [$user['id']];
