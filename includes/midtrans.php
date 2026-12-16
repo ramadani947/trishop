@@ -253,13 +253,25 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
         // Jangan turunkan status pembayaran yang sudah settlement; catat hanya bila belum final
         // dan status Midtrans berada dalam whitelist.
         if ($row['status_pembayaran'] !== 'settlement') {
-            // Catat status pembayaran beserta payload asli untuk keperluan audit.
+            // Status pembayaran dicatat lebih dulu dan terpisah dari data pelengkap.
             $pdo->prepare(
-                "UPDATE pembayaran
-                 SET status_pembayaran = COALESCE(?, status_pembayaran),
-                     metode_pembayaran = ?, waktu_bayar = ?, raw_notification = ?
-                 WHERE id = ?"
-            )->execute([$statusCatat, $metode, $waktuBayar, $rawPayload, $row['pembayaran_id']]);
+                "UPDATE pembayaran SET status_pembayaran = COALESCE(?, status_pembayaran) WHERE id = ?"
+            )->execute([$statusCatat, $row['pembayaran_id']]);
+
+            // Metode, waktu bayar, dan payload hanya pelengkap audit. Bila salah satu
+            // ditolak database (mis. kolom metode_pembayaran bertipe ENUM yang belum
+            // memuat 'dana'), kegagalannya tidak boleh menggagalkan pembaruan status
+            // pesanan di bawah.
+            try {
+                $pdo->prepare(
+                    "UPDATE pembayaran
+                     SET metode_pembayaran = ?, waktu_bayar = ?, raw_notification = ?
+                     WHERE id = ?"
+                )->execute([$metode, $waktuBayar, $rawPayload, $row['pembayaran_id']]);
+            } catch (PDOException $ex) {
+                error_log('[MIDTRANS] gagal mencatat metode/waktu/payload order_id=' . $orderId
+                    . ' metode=' . var_export($metode, true) . ' : ' . $ex->getMessage());
+            }
         }
 
         // Status pesanan hanya diperbarui bila status transaksi sudah final, dan pesanan belum
