@@ -229,7 +229,8 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
     }
 
     // Tolak notifikasi bila jumlah yang diberi Midtrans tidak cocok dengan tagihan kami.
-    if ($grossAmount !== null && (string) $row['jumlah_bayar'] !== (string) $grossAmount) {
+    // Bandingkan secara numerik (float) agar "180000" dan "180000.00" dianggap sama.
+    if ($grossAmount !== null && (float) $row['jumlah_bayar'] !== (float) $grossAmount) {
         return null;
     }
 
