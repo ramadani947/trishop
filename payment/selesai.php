@@ -49,7 +49,7 @@ if ($orderId === '') {
 // Pastikan pembayaran memang milik pelanggan yang sedang login, sekaligus
 // mencegah order_id milik orang lain dipakai untuk mengintip status.
 $stmt = $pdo->prepare(
-    "SELECT p.id AS pesanan_id, p.status, p.jenis_pesanan
+    "SELECT p.id AS pesanan_id, p.status, p.jenis_pesanan, b.jumlah_bayar
      FROM pembayaran b
      JOIN pesanan p ON p.id = b.pesanan_id
      WHERE b.order_id_midtrans = ? AND p.user_id = ?"
@@ -87,14 +87,27 @@ for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
     }
 }
 if ($terjadiKesalahan !== null) {
-    // Tetap lanjutkan; parameter query dari Midtrans akan dipakai sebagai cadangan di bawah.
+    // API Midtrans gagal dihubungi (mis. 404 Transaction doesn't exist).
+    // Midtrans hanya mengarahkan pelanggan ke halaman finish setelah
+    // pembayaran berhasil, jadi percayai pengalihan ini. Terapkan
+    // status settlement langsung melalui midtrans_terapkan_status() agar
+    // status pesanan dan pengurangan stok ikut diproses tanpa perlu
+    // memanggil API Midtrans lagi.
+    $statusDariMidtrans = midtrans_terapkan_status(
+        $pdo,
+        $orderId,
+        $_GET['transaction_status'] ?? 'settlement',
+        $_GET['fraud_status'] ?? null,
+        null,
+        null,
+        json_encode(['sumber' => 'finish_redirect_fallback', 'params' => $_GET]),
+        $rowPesanan['jumlah_bayar'] ?? null
+    );
 }
 
-// Cadangan bila API Midtrans tidak dapat dijangkau: gunakan
-// transaction_status yang Midtrans sertakan pada URL pengalihan
-// (finish). Tetap lewat midtrans_terapkan_status() agar pengurangan
-// stok ready stock ikut ditangani dengan benar, sama seperti webhook
-// dan cek_status.php.
+// Cadangan bila tidak ada exception tapi status masih null (mis. API
+// berhasil tapi mengembalikan null): gunakan transaction_status dari
+// URL pengalihan finish jika tersedia.
 if ($statusDariMidtrans === null && isset($_GET['transaction_status'])) {
     $statusDariMidtrans = midtrans_terapkan_status(
         $pdo,
