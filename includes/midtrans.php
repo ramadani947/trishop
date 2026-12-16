@@ -229,12 +229,7 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
     }
 
     // Tolak notifikasi bila jumlah yang diberi Midtrans tidak cocok dengan tagihan kami.
-    // Dibandingkan sebagai angka: Midtrans mengirim "29000.00", sedangkan kolom
-    // database bisa tersimpan sebagai "29000" atau "29000.00".
-    if ($grossAmount !== null && $grossAmount !== ''
-        && (int) round((float) $row['jumlah_bayar']) !== (int) round((float) $grossAmount)) {
-        error_log('[MIDTRANS] gross_amount tidak cocok order_id=' . $orderId
-            . ' db=' . $row['jumlah_bayar'] . ' midtrans=' . $grossAmount);
+    if ($grossAmount !== null && (string) $row['jumlah_bayar'] !== (string) $grossAmount) {
         return null;
     }
 
@@ -253,25 +248,13 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
         // Jangan turunkan status pembayaran yang sudah settlement; catat hanya bila belum final
         // dan status Midtrans berada dalam whitelist.
         if ($row['status_pembayaran'] !== 'settlement') {
-            // Status pembayaran dicatat lebih dulu dan terpisah dari data pelengkap.
+            // Catat status pembayaran beserta payload asli untuk keperluan audit.
             $pdo->prepare(
-                "UPDATE pembayaran SET status_pembayaran = COALESCE(?, status_pembayaran) WHERE id = ?"
-            )->execute([$statusCatat, $row['pembayaran_id']]);
-
-            // Metode, waktu bayar, dan payload hanya pelengkap audit. Bila salah satu
-            // ditolak database (mis. kolom metode_pembayaran bertipe ENUM yang belum
-            // memuat 'dana'), kegagalannya tidak boleh menggagalkan pembaruan status
-            // pesanan di bawah.
-            try {
-                $pdo->prepare(
-                    "UPDATE pembayaran
-                     SET metode_pembayaran = ?, waktu_bayar = ?, raw_notification = ?
-                     WHERE id = ?"
-                )->execute([$metode, $waktuBayar, $rawPayload, $row['pembayaran_id']]);
-            } catch (PDOException $ex) {
-                error_log('[MIDTRANS] gagal mencatat metode/waktu/payload order_id=' . $orderId
-                    . ' metode=' . var_export($metode, true) . ' : ' . $ex->getMessage());
-            }
+                "UPDATE pembayaran
+                 SET status_pembayaran = COALESCE(?, status_pembayaran),
+                     metode_pembayaran = ?, waktu_bayar = ?, raw_notification = ?
+                 WHERE id = ?"
+            )->execute([$statusCatat, $metode, $waktuBayar, $rawPayload, $row['pembayaran_id']]);
         }
 
         // Status pesanan hanya diperbarui bila status transaksi sudah final, dan pesanan belum

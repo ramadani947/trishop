@@ -325,34 +325,4 @@ require_once __DIR__ . '/../includes/header.php';
 })();
 </script>
 
-<?php
-// Pesanan yang pembayarannya sudah dimulai (metode sudah dipilih) tetapi
-// belum final: periksa berkala dan muat ulang halaman begitu statusnya berubah.
-$stmtTunggu = $pdo->prepare(
-    "SELECT p.id FROM pesanan p JOIN pembayaran b ON b.pesanan_id = p.id
-     WHERE p.user_id = ? AND p.status = 'menunggu_pembayaran' AND b.metode_pembayaran IS NOT NULL"
-);
-$stmtTunggu->execute([$user['id']]);
-$idTunggu = array_map('intval', $stmtTunggu->fetchAll(PDO::FETCH_COLUMN));
-if ($idTunggu): ?>
-<script>
-(function () {
-    var ids = <?= json_encode($idTunggu) ?>, coba = 0;
-    function cek() {
-        if (++coba > 24) return; // berhenti setelah ~2 menit
-        Promise.all(ids.map(function (id) {
-            return fetch('<?= BASE_URL ?>/payment/cek_status.php?pesanan=' + id, {credentials: 'same-origin'})
-                .then(function (r) { return r.json(); }).catch(function () { return null; });
-        })).then(function (hasil) {
-            var berubah = hasil.some(function (d) {
-                return d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran';
-            });
-            if (berubah) { window.location.reload(); } else { setTimeout(cek, 5000); }
-        });
-    }
-    setTimeout(cek, 3000);
-})();
-</script>
-<?php endif; ?>
-
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

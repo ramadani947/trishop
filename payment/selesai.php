@@ -67,74 +67,49 @@ $pesananId = (int) $rowPesanan['pesanan_id'];
 $statusPesanan = $rowPesanan['status'];
 $jenisPesanan  = $rowPesanan['jenis_pesanan'];
 
-// Verifikasi ke Midtrans. Status dari parameter URL sengaja TIDAK dipakai:
-// query string bisa dipalsukan pelanggan (mis. transaction_status=settlement).
-// Hanya jawaban resmi API Midtrans dan webhook bertanda tangan yang dipercaya.
+// Verifikasi utama: tanya langsung ke Midtrans. Coba beberapa kali karena
+// metode redirect (DANA, ShopeePay) kadang membuat API Midtrans belum
+// segera merespons saat pelanggan appena kembali ke halaman finish.
 $statusDariMidtrans = null;
-for ($percobaan = 1; $percobaan <= 2; $percobaan++) {
+$terjadiKesalahan = null;
+for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
     try {
         $statusDariMidtrans = midtrans_sinkronkan_status($pdo, $orderId);
+        $terjadiKesalahan = null;
         break;
     } catch (Exception $ex) {
+        $terjadiKesalahan = $ex;
         error_log('Midtrans Transaction::status gagal percobaan ke-' . $percobaan
             . ' (order_id=' . $orderId . '): ' . $ex->getMessage());
-        if ($percobaan < 2) {
-            usleep(500000);
+        if ($percobaan < 3) {
+            usleep(500000); // jeda 0,5 detik sebelum mencoba lagi
         }
     }
+}
+if ($terjadiKesalahan !== null) {
+    // Tetap lanjutkan; parameter query dari Midtrans akan dipakai sebagai cadangan di bawah.
+}
+
+// Cadangan bila API Midtrans tidak dapat dijangkau: gunakan
+// transaction_status yang Midtrans sertakan pada URL pengalihan
+// (finish). Tetap lewat midtrans_terapkan_status() agar pengurangan
+// stok ready stock ikut ditangani dengan benar, sama seperti webhook
+// dan cek_status.php.
+if ($statusDariMidtrans === null && isset($_GET['transaction_status'])) {
+    $statusDariMidtrans = midtrans_terapkan_status(
+        $pdo,
+        $orderId,
+        $_GET['transaction_status'],
+        $_GET['fraud_status'] ?? null,
+        null,
+        null,
+        json_encode(['sumber' => 'finish_redirect', 'params' => $_GET]),
+        null
+    );
 }
 
 if ($statusDariMidtrans !== null) {
     $statusPesanan = $statusDariMidtrans;
-}
-
-// Metode redirect (DANA, ShopeePay) membuat pelanggan kembali ke sini sebelum
-// Midtrans menerima settlement dari penyedia dana, sehingga status masih
-// "pending". Tampilkan halaman tunggu yang menanyakan status berulang kali
-// sampai berubah, lalu baru pindah ke daftar pesanan.
-if ($statusPesanan === 'menunggu_pembayaran') {
-    $judulHalaman = 'Memverifikasi Pembayaran';
-    $menuAktif    = 'pesanan';
-    require_once __DIR__ . '/../includes/header.php';
-    ?>
-    <div class="card mx-auto mt-4" style="max-width:480px">
-        <div class="card-body text-center py-5">
-            <div class="spinner-border text-primary mb-3" role="status"></div>
-            <h1 class="fs-5">Memverifikasi pembayaran Anda&hellip;</h1>
-            <p class="text-muted mb-0" id="teks-tunggu">
-                Mohon tunggu sebentar dan jangan menutup halaman ini.
-            </p>
-        </div>
-    </div>
-    <script>
-    (function () {
-        var tujuan = '<?= BASE_URL ?>/pelanggan/pesanan_saya.php';
-        var url    = '<?= BASE_URL ?>/payment/cek_status.php?pesanan=<?= $pesananId ?>';
-        var coba   = 0, maks = 40; // 40 x 3 detik = 2 menit
-        function cek() {
-            coba++;
-            fetch(url, {credentials: 'same-origin'})
-                .then(function (r) { return r.json(); })
-                .then(function (d) {
-                    if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
-                        window.location.replace(tujuan);
-                    } else if (coba >= maks) {
-                        window.location.replace(tujuan);
-                    } else {
-                        setTimeout(cek, 3000);
-                    }
-                })
-                .catch(function () {
-                    if (coba >= maks) { window.location.replace(tujuan); }
-                    else { setTimeout(cek, 3000); }
-                });
-        }
-        setTimeout(cek, 1500);
-    })();
-    </script>
-    <?php
-    require_once __DIR__ . '/../includes/footer.php';
-    exit;
 }
 
 if ($statusPesanan === 'diproses') {
@@ -142,7 +117,11 @@ if ($statusPesanan === 'diproses') {
 } elseif ($statusPesanan === 'canceled') {
     set_flash('danger', 'Pembayaran dibatalkan atau kedaluwarsa.');
 } elseif ($statusPesanan === 'selesai') {
+    // Pesanan ready stock mencapai status ini langsung setelah pembayaran,
+    // karena tidak melewati tahap produksi.
     set_flash('success', 'Pembayaran berhasil. Pesanan Anda telah selesai.');
+} else {
+    set_flash('info', 'Pembayaran belum dikonfirmasi. Status akan diperbarui otomatis begitu Midtrans mengonfirmasinya.');
 }
 
 redirect($tujuan);
