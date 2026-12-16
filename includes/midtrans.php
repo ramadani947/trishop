@@ -229,7 +229,12 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
     }
 
     // Tolak notifikasi bila jumlah yang diberi Midtrans tidak cocok dengan tagihan kami.
-    if ($grossAmount !== null && (string) $row['jumlah_bayar'] !== (string) $grossAmount) {
+    // Dibandingkan sebagai angka: Midtrans mengirim "29000.00", sedangkan kolom
+    // database bisa tersimpan sebagai "29000" atau "29000.00".
+    if ($grossAmount !== null && $grossAmount !== ''
+        && (int) round((float) $row['jumlah_bayar']) !== (int) round((float) $grossAmount)) {
+        error_log('[MIDTRANS] gross_amount tidak cocok order_id=' . $orderId
+            . ' db=' . $row['jumlah_bayar'] . ' midtrans=' . $grossAmount);
         return null;
     }
 
