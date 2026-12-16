@@ -699,47 +699,6 @@ document.getElementById('btn-bayar').addEventListener('click', function () {
         }
     });
 });
-<<<<<<< HEAD
-
-/**
- * PERBAIKAN: Deteksi saat user kembali dari halaman eksternal (DANA, ShopeePay, dll)
- * menggunakan VisibilityChange API. Saat tab menjadi visible lagi setelah hidden,
- * cek status pembayaran segera karena user mungkin baru saja selesai bayar di DANA.
- */
-(function () {
-    var sudahDicek = false;
-    function cekSaatKembali() {
-        if (sudahDicek) return;
-        // Hanya cek jika status masih menunggu_pembayaran
-        // dan halaman sebelumnya hidden (user pindah tab ke DANA)
-        if (document.visibilityState === 'visible') {
-            sudahDicek = true;
-            console.log('checkout.php: Visibility change detected, checking payment status...');
-            periksaStatus()
-                .then(function (d) {
-                    if (d && d.status_pesanan && d.status_pesanan !== 'menunggu_pembayaran') {
-                        keDaftarPesanan();
-                    }
-                })
-                .catch(function () { /* diabaikan */ });
-        }
-    }
-
-    // Event listener untuk visibility change
-    document.addEventListener('visibilitychange', cekSaatKembali);
-
-    // Juga cek saat focus window (fallback untuk browser yang tidak support visibilitychange dengan baik)
-    window.addEventListener('focus', function () {
-        setTimeout(cekSaatKembali, 500);
-    });
-
-    // Cleanup saat unload
-    window.addEventListener('beforeunload', function () {
-        document.removeEventListener('visibilitychange', cekSaatKembali);
-    });
-})();
-=======
->>>>>>> 26a30eb8c14a8f4e0cfe575c86e8003ab8cf5c5a
 </script>
 <?php endif; ?>
 
