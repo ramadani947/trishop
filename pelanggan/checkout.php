@@ -699,6 +699,7 @@ document.getElementById('btn-bayar').addEventListener('click', function () {
         }
     });
 });
+<<<<<<< HEAD
 
 /**
  * PERBAIKAN: Deteksi saat user kembali dari halaman eksternal (DANA, ShopeePay, dll)
@@ -737,6 +738,8 @@ document.getElementById('btn-bayar').addEventListener('click', function () {
         document.removeEventListener('visibilitychange', cekSaatKembali);
     });
 })();
+=======
+>>>>>>> 26a30eb8c14a8f4e0cfe575c86e8003ab8cf5c5a
 </script>
 <?php endif; ?>
 
