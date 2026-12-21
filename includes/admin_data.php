@@ -159,6 +159,25 @@ function thumb_berkas($folder, $nama, $ukuran = 48)
         . ' alt="" class="rounded" loading="lazy" style="' . $kotak . ' object-fit: cover;">';
 }
 
+/**
+ * Kotak pratinjau gambar untuk semua form unggah gambar di panel admin. Ukurannya tetap supaya
+ * tata letak tidak bergeser; saat gambar belum ada tampil keterangan "Belum ada gambar", dan latar
+ * kotak-kotak tipis menjaga PNG transparan tetap terbaca. $url berisi alamat gambar saat ini,
+ * atau kosong bila belum ada.
+ */
+function kotak_gambar($url = null, $tinggi = 120, $alt = '')
+{
+    $gaya = 'height:' . (int) $tinggi . 'px;width:100%;border:1px dashed var(--bs-border-color);'
+        . 'border-radius:.6rem;background:repeating-conic-gradient(#f3f4f6 0% 25%,#fff 0% 50%) 50%/16px 16px;'
+        . 'display:flex;align-items:center;justify-content:center;overflow:hidden;';
+
+    $isi = $url
+        ? '<img src="' . e($url) . '" alt="' . e($alt) . '" style="max-width:100%;max-height:100%;object-fit:contain">'
+        : '<span class="small text-muted">Belum ada gambar</span>';
+
+    return '<div class="mb-2" style="' . $gaya . '">' . $isi . '</div>';
+}
+
 // ---------------------------------------------------------------------------
 // Gambar bagian keunggulan pada beranda
 // ---------------------------------------------------------------------------
@@ -285,4 +304,142 @@ function petak_fitur($slot)
         . '<img src="' . aset('uploads/beranda/' . $berkas) . '"'
         . ' alt="' . e($info['alt']) . '" loading="lazy">'
         . '</div></div>';
+}
+
+// ---------------------------------------------------------------------------
+// Teks bagian keunggulan pada beranda
+// ---------------------------------------------------------------------------
+
+/**
+ * Teks bawaan beranda. Dipakai selama admin belum mengubah apa pun, dan dipakai
+ * kembali untuk isian yang dikosongkan admin. Kunci 'utama' adalah judul h1;
+ * kunci lainnya sama dengan nama tempat gambar pada slot_gambar_beranda().
+ */
+function teks_beranda_bawaan()
+{
+    return [
+        'utama' => [
+            'label' => 'Judul Utama Beranda',
+            'judul' => 'Tas souvenir siap kirim dan pesanan custom dari Surabaya',
+            'isi'   => null,
+        ],
+        'kualitas-1' => [
+            'label' => 'Keunggulan 1',
+            'judul' => 'Kualitas Premium',
+            'isi'   => 'Kami hanya menggunakan material terbaik, memastikan setiap tas souvenir Anda '
+                     . 'tahan lama dan memiliki tampilan yang berkelas.',
+        ],
+        'kustomisasi' => [
+            'label' => 'Keunggulan 2',
+            'judul' => 'Kustomisasi Tanpa Batas',
+            'isi'   => 'Kami menawarkan fleksibilitas penuh, dari pemilihan bahan hingga teknik cetak. '
+                     . 'Pastikan tas souvenir Anda seratus persen mencerminkan brand atau tema acara Anda.',
+        ],
+        'harga-otomatis' => [
+            'label' => 'Keunggulan 3',
+            'judul' => 'Harga Terhitung Otomatis',
+            'isi'   => 'Begitu Anda memilih model dan bahan, totalnya langsung muncul saat itu juga. '
+                     . 'Harga dihitung sistem dari harga bahan dikalikan faktor model tas, jadi anggaran '
+                     . 'acara dapat disusun tanpa menunggu penawaran dan tanpa tanya-jawab lebih dulu.',
+        ],
+        // Panel kiri halaman masuk dan daftar. Kuncinya 'login-hero' sengaja sama dengan nama tempat
+        // gambarnya, sehingga teks dan fotonya tampil berdampingan di form admin.
+        'login-label' => [
+            'label' => 'Teks Kecil Panel Masuk & Daftar',
+            'judul' => 'Suvenir & Tas Custom Surabaya',
+            'isi'   => null,
+        ],
+        'login-hero' => [
+            'label' => 'Panel Masuk & Daftar',
+            'judul' => "Buat tas impianmu,\nbawa pulang ceritanya.",
+            'isi'   => 'Ready stock berkualitas dan custom order sesuai desainmu, dikerjakan langsung oleh pengrajin lokal.',
+        ],
+    ];
+}
+
+/**
+ * Teks beranda yang berlaku: bawaan, ditimpa isian admin dari tabel teks_beranda.
+ * Tabelnya dibuat otomatis saat pertama kali dibutuhkan. Bila basis data
+ * bermasalah, teks bawaan tetap tampil supaya beranda tidak ikut rusak.
+ */
+function teks_beranda($kunci = null, $segarkan = false)
+{
+    global $pdo;
+    static $cache = null;
+
+    if ($cache === null || $segarkan) {
+        $cache = teks_beranda_bawaan();
+
+        try {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS teks_beranda (
+                    kunci VARCHAR(40)  NOT NULL PRIMARY KEY,
+                    judul VARCHAR(150) NOT NULL DEFAULT '',
+                    isi   TEXT         NULL
+                ) CHARACTER SET utf8mb4"
+            );
+
+            foreach ($pdo->query("SELECT kunci, judul, isi FROM teks_beranda") as $baris) {
+                if (!isset($cache[$baris['kunci']])) {
+                    continue;
+                }
+                if (trim($baris['judul']) !== '') {
+                    $cache[$baris['kunci']]['judul'] = $baris['judul'];
+                }
+                if ($cache[$baris['kunci']]['isi'] !== null && trim((string) $baris['isi']) !== '') {
+                    $cache[$baris['kunci']]['isi'] = $baris['isi'];
+                }
+            }
+        } catch (PDOException $ex) {
+            error_log('Teks beranda gagal dimuat: ' . $ex->getMessage());
+        }
+    }
+
+    return $kunci === null ? $cache : ($cache[$kunci] ?? null);
+}
+
+/**
+ * Menyimpan teks beranda dari form admin. Isian kosong berarti kembali ke teks
+ * bawaan (barisnya dihapus). Mengembalikan pesan galat, atau string kosong bila berhasil.
+ */
+function simpan_teks_beranda($kiriman)
+{
+    global $pdo;
+
+    foreach (teks_beranda_bawaan() as $kunci => $bawaan) {
+        $judul = trim((string) ($kiriman[$kunci]['judul'] ?? ''));
+        $isi   = $bawaan['isi'] === null ? '' : trim((string) ($kiriman[$kunci]['isi'] ?? ''));
+
+        if (mb_strlen($judul) > 150) {
+            return 'Judul "' . $bawaan['label'] . '" maksimal 150 karakter.';
+        }
+        if (mb_strlen($isi) > 1000) {
+            return 'Deskripsi "' . $bawaan['label'] . '" maksimal 1000 karakter.';
+        }
+    }
+
+    try {
+        teks_beranda(null, true); // memastikan tabelnya sudah ada
+
+        foreach (teks_beranda_bawaan() as $kunci => $bawaan) {
+            $judul = trim((string) ($kiriman[$kunci]['judul'] ?? ''));
+            $isi   = $bawaan['isi'] === null ? '' : trim((string) ($kiriman[$kunci]['isi'] ?? ''));
+
+            if ($judul === '' && $isi === '') {
+                $pdo->prepare("DELETE FROM teks_beranda WHERE kunci = ?")->execute([$kunci]);
+                continue;
+            }
+
+            $pdo->prepare(
+                "INSERT INTO teks_beranda (kunci, judul, isi) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE judul = VALUES(judul), isi = VALUES(isi)"
+            )->execute([$kunci, $judul, $isi]);
+        }
+    } catch (PDOException $ex) {
+        error_log('Teks beranda gagal disimpan: ' . $ex->getMessage());
+        return 'Teks beranda gagal disimpan. Coba lagi.';
+    }
+
+    teks_beranda(null, true);
+    return '';
 }

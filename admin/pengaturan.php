@@ -42,6 +42,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$namaLogo, $error] = ganti_file_form($_FILES['logo'] ?? null, 'produk', $toko['logo'], 'Logo', 'JPG, PNG, atau WEBP', 'logo-' . $toko['nama_toko']);
     }
 
+    // --- Teks bagian keunggulan pada beranda -----------------------------
+    if ($error === '') {
+        $error = simpan_teks_beranda($_POST['teks_beranda'] ?? []);
+    }
+
     // --- Gambar bagian keunggulan pada beranda --------------------------
     // Dikerjakan terpisah dari data toko: gambar-gambar ini disimpan sebagai
     // berkas dengan nama tetap, bukan kolom di tabel pengaturan_toko.
@@ -81,6 +86,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Isian form: kiriman admin bila simpan gagal (agar ketikannya tidak hilang), selain itu teks tersimpan.
+$teksForm = teks_beranda();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $error !== '') {
+    foreach ($teksForm as $kunci => $_) {
+        $teksForm[$kunci]['judul'] = trim((string) ($_POST['teks_beranda'][$kunci]['judul'] ?? ''));
+        if ($teksForm[$kunci]['isi'] !== null) {
+            $teksForm[$kunci]['isi'] = trim((string) ($_POST['teks_beranda'][$kunci]['isi'] ?? ''));
+        }
+    }
+}
+
 $judulHalaman = 'Pengaturan Toko';
 $menuAktif    = 'pengaturan';
 require_once __DIR__ . '/../includes/admin_header.php';
@@ -88,7 +104,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
 
 <div class="row g-4">
 
-    <div class="col-lg-7">
+    <div class="col-lg-8">
         <div class="card">
             <div class="card-header">Identitas Usaha</div>
             <div class="card-body">
@@ -133,58 +149,99 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         <label for="logo" class="form-label">
                             Logo <span class="text-muted">(opsional)</span>
                         </label>
+                        <?= kotak_gambar(berkas_unggahan_ada('produk', $toko['logo']) ? BASE_URL . '/uploads/produk/' . $toko['logo'] : null, 110, 'Logo') ?>
                         <input type="file" class="form-control" id="logo" name="logo"
                                accept="image/jpeg,image/png,image/webp">
                         <div class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
-
-                        <?php if (berkas_unggahan_ada('produk', $toko['logo'])): ?>
-                            <img src="<?= BASE_URL ?>/uploads/produk/<?= e($toko['logo']) ?>"
-                                 alt="" class="rounded mt-2"
-                                 style="max-height: 90px; object-fit: contain;">
-                        <?php endif; ?>
                     </div>
 
                     <hr class="my-4">
 
-                    <h6 class="mb-1">Gambar Beranda</h6>
+                    <h6 class="mb-1">Beranda</h6>
                     <p class="text-muted small">
-                        Ketiga gambar pertama tampil pada bagian keunggulan di
-                        halaman beranda. Ukuran yang paling pas 1000 &times; 625
-                        piksel (perbandingan 16:10). Gambar terakhir, &ldquo;Foto
-                        Panel Masuk &amp; Daftar&rdquo;, tampil di panel kiri
-                        halaman masuk dan daftar; karena panelnya tegak, pilih
-                        foto dengan orientasi potret, sekitar 900 &times; 1300
-                        piksel. Selama belum diisi, yang tampil adalah petak
-                        berwarna seperti sebelumnya.
+                        Teks dan gambar pada halaman beranda diatur per bagian, teks di
+                        kiri dan gambarnya di kanan. Kosongkan teks untuk mengembalikannya
+                        ke bawaan. Ukuran gambar yang paling pas 1000 &times; 625 piksel
+                        (16:10). Selama gambar belum diisi, teks tampil selebar penuh.
                     </p>
 
-                    <?php foreach (slot_gambar_beranda() as $slot => $info): ?>
-                        <?php $berkas = gambar_beranda($slot); ?>
-                        <div class="mb-4">
-                            <label for="beranda_<?= e($slot) ?>" class="form-label">
-                                <?= e($info['label']) ?>
-                            </label>
-                            <input type="file" class="form-control"
-                                   id="beranda_<?= e($slot) ?>" name="beranda_<?= e($slot) ?>"
-                                   accept="image/jpeg,image/png,image/webp">
+                    <?php $utama = $teksForm['utama']; ?>
+                    <div class="mb-4">
+                        <label for="tb_judul_utama" class="form-label fw-semibold">
+                            <?= e($utama['label']) ?>
+                        </label>
+                        <input type="text" class="form-control" maxlength="150"
+                               id="tb_judul_utama" name="teks_beranda[utama][judul]"
+                               value="<?= e($utama['judul']) ?>">
+                    </div>
 
-                            <?php if ($berkas !== null): ?>
-                                <div class="d-flex align-items-center flex-wrap gap-3 mt-2">
-                                    <img src="<?= aset('uploads/beranda/' . $berkas) ?>"
-                                         alt="" class="rounded"
-                                         style="width: 128px; height: 80px; object-fit: cover;">
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox"
-                                               id="hapus_<?= e($slot) ?>"
-                                               name="hapus_beranda[<?= e($slot) ?>]" value="1">
-                                        <label class="form-check-label small" for="hapus_<?= e($slot) ?>">
-                                            Hapus gambar ini
-                                        </label>
+                    <?php foreach (slot_gambar_beranda() as $slot => $info): ?>
+                        <?php
+                        $berkas = gambar_beranda($slot);
+                        $t      = $teksForm[$slot] ?? null;   // null: slot tanpa teks (foto panel login)
+                        ?>
+                        <div class="border rounded p-3 mb-3">
+                            <div class="fw-semibold mb-2"><?= e($info['label']) ?></div>
+
+                            <div class="row g-3">
+
+                                <?php if ($t !== null): ?>
+                                    <div class="col-md-7">
+                                        <?php if ($slot === 'login-hero'): ?>
+                                            <label for="tb_judul_login-label" class="form-label small text-muted mb-1">Teks kecil di atas judul</label>
+                                            <input type="text" class="form-control mb-2" maxlength="150"
+                                                   id="tb_judul_login-label"
+                                                   name="teks_beranda[login-label][judul]"
+                                                   value="<?= e($teksForm['login-label']['judul']) ?>">
+                                        <?php endif; ?>
+
+                                        <label for="tb_judul_<?= e($slot) ?>" class="form-label small text-muted mb-1">Judul</label>
+                                        <?php if ($slot === 'login-hero'): ?>
+                                            <!-- Textarea, bukan input: Enter membuat baris baru di judul. -->
+                                            <textarea class="form-control" rows="2" maxlength="150"
+                                                      id="tb_judul_<?= e($slot) ?>"
+                                                      name="teks_beranda[<?= e($slot) ?>][judul]"><?= e($t['judul']) ?></textarea>
+                                        <?php else: ?>
+                                            <input type="text" class="form-control" maxlength="150"
+                                                   id="tb_judul_<?= e($slot) ?>"
+                                                   name="teks_beranda[<?= e($slot) ?>][judul]"
+                                                   value="<?= e($t['judul']) ?>">
+                                        <?php endif; ?>
+
+                                        <label for="tb_isi_<?= e($slot) ?>" class="form-label small text-muted mt-2 mb-1">Deskripsi</label>
+                                        <textarea class="form-control" rows="5" maxlength="1000"
+                                                  id="tb_isi_<?= e($slot) ?>"
+                                                  name="teks_beranda[<?= e($slot) ?>][isi]"><?= e($t['isi']) ?></textarea>
                                     </div>
+                                <?php endif; ?>
+
+                                <div class="<?= $t !== null ? 'col-md-5' : 'col-12' ?>">
+                                    <label for="beranda_<?= e($slot) ?>" class="form-label small text-muted mb-1">Gambar</label>
+                                    <?= kotak_gambar($berkas !== null ? aset('uploads/beranda/' . $berkas) : null, 130, $info['label']) ?>
+                                    <input type="file" class="form-control"
+                                           id="beranda_<?= e($slot) ?>" name="beranda_<?= e($slot) ?>"
+                                           accept="image/jpeg,image/png,image/webp">
+
+                                    <?php if ($berkas !== null): ?>
+                                        <div class="form-check mt-2">
+                                            <input class="form-check-input" type="checkbox"
+                                                   id="hapus_<?= e($slot) ?>"
+                                                   name="hapus_beranda[<?= e($slot) ?>]" value="1">
+                                            <label class="form-check-label small" for="hapus_<?= e($slot) ?>">
+                                                Hapus gambar ini
+                                            </label>
+                                        </div>
+                                    <?php endif; ?>
+
+                                    <?php if ($slot === 'login-hero'): ?>
+                                        <div class="form-text">
+                                            Foto dan teks ini tampil di panel kiri halaman masuk dan
+                                            daftar. Pilih foto potret, sekitar 900 &times; 1300 piksel.
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
-                            <?php else: ?>
-                                <div class="form-text">Belum ada gambar.</div>
-                            <?php endif; ?>
+
+                            </div>
                         </div>
                     <?php endforeach; ?>
 
@@ -196,7 +253,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
         </div>
     </div>
 
-    <div class="col-lg-5">
+    <div class="col-lg-4">
         <div class="card">
             <div class="card-header">Pratinjau Kop Surat</div>
             <div class="card-body">

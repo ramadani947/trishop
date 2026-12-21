@@ -43,9 +43,10 @@
     </a>
 
     <div class="auth-merek-tengah">
-        <p class="auth-merek-rintik">Suvenir &amp; Tas Custom Surabaya</p>
-        <h1 class="auth-merek-judul">Buat tas impianmu,<br>bawa pulang ceritanya.</h1>
-        <p class="auth-merek-teks">Ready stock berkualitas dan custom order sesuai desainmu, dikerjakan langsung oleh pengrajin lokal.</p>
+        <?php $teksLogin = teks_beranda(); ?>
+        <p class="auth-merek-rintik"><?= e($teksLogin['login-label']['judul']) ?></p>
+        <h1 class="auth-merek-judul"><?= nl2br(e($teksLogin['login-hero']['judul'])) ?></h1>
+        <p class="auth-merek-teks"><?= nl2br(e($teksLogin['login-hero']['isi'])) ?></p>
     </div>
 
     <p class="auth-merek-bawah">&copy; <?= date('Y') ?> Tri Shop Souvenir</p>

@@ -211,7 +211,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <a href="<?= BASE_URL ?>/pelanggan/produk.php" class="btn btn-sm btn-link ps-0 mt-2">
-                    &larr; Lanjut belanja
+                    <?= ikon_tautan('tas') ?>Lanjut belanja
                 </a>
             </div>
 

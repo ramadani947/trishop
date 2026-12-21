@@ -118,7 +118,7 @@ require_once __DIR__ . '/../includes/auth_header.php';
                 </div>
 
                 <button type="submit" class="btn-auth-kirim">
-                    Login <i class="bi bi-arrow-right"></i>
+                    <i class="bi bi-person"></i> Login
                 </button>
             </form>
 

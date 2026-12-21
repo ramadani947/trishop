@@ -338,14 +338,12 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                 <span class="text-muted">(kosongkan bila tidak diganti)</span>
                             <?php endif; ?>
                         </label>
+                        <?= kotak_gambar($isEdit && $data['gambar'] ? BASE_URL . '/uploads/produk/' . $data['gambar'] : null, 160) ?>
                         <input type="file" class="form-control" id="gambar" name="gambar"
                                accept="image/jpeg,image/png,image/webp">
                         <div class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
 
                         <?php if ($isEdit && $data['gambar']): ?>
-                            <img src="<?= BASE_URL ?>/uploads/produk/<?= e($data['gambar']) ?>"
-                                 alt="" class="rounded mt-2"
-                                 style="width: 120px; height: 120px; object-fit: cover;">
                             <div class="form-check mt-2">
                                 <input class="form-check-input" type="checkbox" id="hapus_gambar_produk"
                                        name="hapus_gambar_produk" value="1">
@@ -382,46 +380,105 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <?php if ($error && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)): ?>
             <div class="alert alert-danger py-2"><?= e($error) ?></div>
         <?php endif; ?>
-        <form method="post" enctype="multipart/form-data" class="row g-3 align-items-start mb-4" id="form-warna"><?= csrf_field() ?>
+        <form method="post" enctype="multipart/form-data" class="mb-4" id="form-warna"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="warna_simpan">
             <input type="hidden" name="warna_id" value="<?= (int) ($warnaEdit['id'] ?? 0) ?>">
-            <div class="col-md-4"><label class="form-label" for="nama_warna">Nama warna</label><input class="form-control" id="nama_warna" name="nama_warna" value="<?= e($warnaEdit['nama_warna'] ?? '') ?>" required></div>
-            <div class="col-md-3"><label class="form-label" for="kode_warna">Kode swatch</label><input class="form-control form-control-color w-100" type="color" id="kode_warna" name="kode_warna" value="<?= e($warnaEdit['kode_warna'] ?? '#d62828') ?>" required></div>
-            <div class="col-md-2"><label class="form-label" for="stok_warna">Stok</label><input class="form-control" id="stok_warna" name="stok_warna" type="number" min="0" value="<?= (int) ($warnaEdit['stok'] ?? 0) ?>" required></div>
-            <div class="col-md-3"><label class="form-label" for="status_warna">Status</label><select class="form-select" id="status_warna" name="status_warna"><option value="aktif" <?= ($warnaEdit['status'] ?? 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option><option value="nonaktif" <?= ($warnaEdit['status'] ?? '') === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option></select></div>
-            <div class="col-md-6"><label class="form-label" for="gambar_preview">Gambar preview</label><input class="form-control" type="file" id="gambar_preview" name="gambar_preview" accept="image/jpeg,image/png,image/webp" <?= $warnaEdit ? '' : 'required' ?>><div class="form-text"><?= $warnaEdit ? 'Kosongkan bila gambar tidak diganti.' : 'Wajib untuk warna baru.' ?></div><?php if ($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview'])): ?><div class="mt-1"><img src="<?= BASE_URL ?>/uploads/preview/<?= e($warnaEdit['gambar_preview']) ?>" alt="Preview" class="border rounded" style="width:64px;height:54px;object-fit:contain"></div><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_gambar_preview" name="hapus_gambar_preview" value="1"><label class="form-check-label small" for="hapus_gambar_preview">Hapus gambar preview</label></div><?php endif; ?></div>
-            <div class="col-md-6"><label class="form-label" for="gambar_template_png">PNG template desain (tas kosong)</label><input class="form-control" type="file" id="gambar_template_png" name="gambar_template_png" accept="image/png"><div class="form-text">PNG transparan untuk background panel preview desain. Opsional; kalau kosong, preview desain memakai gambar preview di atas.</div><?php if ($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview'])): ?><div class="mt-1"><img src="<?= BASE_URL ?>/uploads/preview-png/<?= e($warnaEdit['gambar_template_preview']) ?>" alt="Template" class="border rounded" style="width:64px;height:54px;object-fit:contain"></div><div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_template_png" name="hapus_template_png" value="1"><label class="form-check-label small" for="hapus_template_png">Hapus template</label></div><?php endif; ?></div>
-            <div class="col-12 d-flex justify-content-end align-items-center gap-2"><?php if ($warnaEdit): ?><a class="btn btn-sm btn-link" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>#form-warna">Batal</a><?php endif; ?><button class="btn btn-primary px-4"><?= $warnaEdit ? 'Simpan warna' : 'Tambah warna' ?></button></div>
-            <div class="col-12">
-                <hr class="my-3">
-                <label class="form-label fw-semibold">Preview Template Desain per Warna</label>
-                <p class="form-text small text-muted">Unggah preview desain untuk setiap template pada warna ini (contoh: Desain Wisuda, Desain Ulang Tahun). Preview ditampilkan pelanggan saat memilih template tersebut di panel custom order.</p>
-                <div class="row g-3">
-                    <?php foreach ($daftarTemplate as $tpl): ?>
-                        <?php
-                        $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null;
-                        ?>
-                        <div class="col-md-4 col-sm-6">
-                            <div class="card h-100 border">
-                                <div class="card-body p-3">
-                                    <label class="form-label small d-block mb-2"><?= e($tpl['nama_desain']) ?></label>
-                                    <input type="file" class="form-control form-control-sm mb-2" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp">
-                                    <?php if ($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview'])): ?>
-                                        <img src="<?= BASE_URL ?>/uploads/desain/<?= e($tplPrev['file_preview']) ?>" class="img-thumbnail mb-2" style="max-height: 80px; object-fit: contain;">
-                                        <div class="form-check">
-                                            <input class="form-check-input" type="checkbox" id="hapus_tpl_<?= (int) $tpl['id'] ?>" name="hapus_template_preview[<?= (int) $tpl['id'] ?>]" value="1">
-                                            <label class="form-check-label small" for="hapus_tpl_<?= (int) $tpl['id'] ?>">Hapus preview</label>
-                                        </div>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
+
+            <div class="fw-semibold mb-3"><?= $warnaEdit ? 'Edit warna: ' . e($warnaEdit['nama_warna']) : 'Tambah warna baru' ?></div>
+
+            <div class="row g-4">
+
+                <!-- Langkah 1: data warna -->
+                <div class="col-lg-4">
+                    <div class="small text-uppercase text-muted fw-semibold mb-2" style="letter-spacing:.04em">1. Data warna</div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="nama_warna">Nama warna</label>
+                        <input class="form-control" id="nama_warna" name="nama_warna" placeholder="mis. Merah Maroon" value="<?= e($warnaEdit['nama_warna'] ?? '') ?>" required>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-4">
+                            <label class="form-label" for="kode_warna">Swatch</label>
+                            <input class="form-control form-control-color w-100" type="color" id="kode_warna" name="kode_warna" title="Pilih warna swatch" value="<?= e($warnaEdit['kode_warna'] ?? '#d62828') ?>" required>
                         </div>
-                    <?php endforeach; ?>
+                        <div class="col-4">
+                            <label class="form-label" for="stok_warna">Stok</label>
+                            <input class="form-control" id="stok_warna" name="stok_warna" type="number" min="0" value="<?= (int) ($warnaEdit['stok'] ?? 0) ?>" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label" for="status_warna">Status</label>
+                            <select class="form-select" id="status_warna" name="status_warna">
+                                <option value="aktif" <?= ($warnaEdit['status'] ?? 'aktif') === 'aktif' ? 'selected' : '' ?>>Aktif</option>
+                                <option value="nonaktif" <?= ($warnaEdit['status'] ?? '') === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-text">Swatch adalah bulatan warna yang diklik pelanggan.</div>
                 </div>
+
+                <!-- Langkah 2: dua gambar tas -->
+                <div class="col-lg-8">
+                    <div class="small text-uppercase text-muted fw-semibold mb-2" style="letter-spacing:.04em">2. Gambar tas</div>
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="gambar_preview">Gambar preview <?= $warnaEdit ? '' : '<span class="text-danger">*</span>' ?></label>
+                            <?= kotak_gambar($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview']) ? BASE_URL . '/uploads/preview/' . $warnaEdit['gambar_preview'] : null, 120, 'Preview') ?>
+                            <input class="form-control" type="file" id="gambar_preview" name="gambar_preview" accept="image/jpeg,image/png,image/webp" <?= $warnaEdit ? '' : 'required' ?>>
+                            <div class="form-text"><?= $warnaEdit ? 'Kosongkan bila tidak diganti. ' : 'Wajib untuk warna baru. ' ?>Tampil di panel pilihan warna.</div>
+                            <?php if ($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview'])): ?>
+                                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_gambar_preview" name="hapus_gambar_preview" value="1"><label class="form-check-label small" for="hapus_gambar_preview">Hapus gambar preview</label></div>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label" for="gambar_template_png">PNG template tas kosong <span class="text-muted fw-normal">(opsional)</span></label>
+                            <?= kotak_gambar($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview']) ? BASE_URL . '/uploads/preview-png/' . $warnaEdit['gambar_template_preview'] : null, 120, 'Template') ?>
+                            <input class="form-control" type="file" id="gambar_template_png" name="gambar_template_png" accept="image/png">
+                            <div class="form-text">PNG transparan, jadi latar di belakang desain pelanggan. Bila kosong, dipakai gambar preview.</div>
+                            <?php if ($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview'])): ?>
+                                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_template_png" name="hapus_template_png" value="1"><label class="form-check-label small" for="hapus_template_png">Hapus template</label></div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
             </div>
-            <div class="w-100"></div>
+
+            <hr class="my-4">
+
+            <!-- Langkah 3: preview per template desain -->
+            <div class="small text-uppercase text-muted fw-semibold mb-1" style="letter-spacing:.04em">3. Preview template desain <span class="text-muted text-lowercase fw-normal">(opsional)</span></div>
+            <p class="form-text mt-0 mb-3">Preview untuk tiap template pada warna ini (mis. Desain Wisuda). Tampil ke pelanggan saat memilih template tersebut.</p>
+
+            <div class="row g-3">
+                <?php foreach ($daftarTemplate as $tpl): ?>
+                    <?php $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null; ?>
+                    <div class="col-sm-6 col-lg-3">
+                        <div class="border rounded-3 p-3 h-100">
+                            <label class="form-label small fw-semibold d-block mb-2" for="tpl_<?= (int) $tpl['id'] ?>"><?= e($tpl['nama_desain']) ?></label>
+                            <?= kotak_gambar($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview']) ? BASE_URL . '/uploads/desain/' . $tplPrev['file_preview'] : null, 90) ?>
+                            <input type="file" class="form-control form-control-sm" id="tpl_<?= (int) $tpl['id'] ?>" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp">
+                            <?php if ($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview'])): ?>
+                                <div class="form-check mt-2">
+                                    <input class="form-check-input" type="checkbox" id="hapus_tpl_<?= (int) $tpl['id'] ?>" name="hapus_template_preview[<?= (int) $tpl['id'] ?>]" value="1">
+                                    <label class="form-check-label small" for="hapus_tpl_<?= (int) $tpl['id'] ?>">Hapus preview</label>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
+            <!-- Satu tombol simpan di akhir, supaya jelas ketiga langkah di atas tersimpan bersamaan. -->
+            <div class="d-flex justify-content-end align-items-center gap-2 mt-4">
+                <?php if ($warnaEdit): ?><a class="btn btn-link" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>#form-warna">Batal</a><?php endif; ?>
+                <button class="btn btn-primary px-4"><?= $warnaEdit ? 'Simpan warna' : 'Tambah warna' ?></button>
+            </div>
         </form>
         <?php if ($daftarWarna): ?>
+            <div class="fw-semibold mb-2 mt-2">Daftar warna</div>
             <?php
             $daftarTemplatePreview = [];
             $warnaIds = array_column($daftarWarna, 'id');

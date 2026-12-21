@@ -49,3 +49,23 @@ function ikon_kosong($jenis)
     return '<div class="ikon" aria-hidden="true" focusable="false">'
         . '<svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor" opacity="0.4">' . $isi[$jenis] . '</svg></div>';
 }
+
+/**
+ * Ikon kecil untuk tautan navigasi di halaman pelanggan (SVG inline, mewarisi warna teks).
+ * 'tas' untuk kembali ke katalog dan lanjut belanja, 'kotak' untuk kembali ke detail produk.
+ */
+function ikon_tautan($jenis)
+{
+    $bentuk = [
+        'tas'   => '<path d="M5 6.5V5a3 3 0 0 1 6 0v1.5"/><rect x="2.5" y="6" width="11" height="8.5" rx="2"/>',
+        'kotak' => '<path d="M8 1.8 13.5 4.9v6.2L8 14.2 2.5 11.1V4.9z"/><path d="M2.5 4.9 8 8l5.5-3.1M8 8v6.2"/>',
+    ];
+
+    if (!isset($bentuk[$jenis])) {
+        return '';
+    }
+
+    return '<svg class="ikon-tautan" viewBox="0 0 16 16" width="16" height="16" fill="none" '
+        . 'stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" '
+        . 'aria-hidden="true" focusable="false">' . $bentuk[$jenis] . '</svg>';
+}

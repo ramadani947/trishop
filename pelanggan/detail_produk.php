@@ -57,7 +57,7 @@ require_once __DIR__ . '/../includes/header.php';
 ?>
 <?php require __DIR__ . '/../includes/breadcrumb.php'; ?>
 
-<a href="<?= BASE_URL ?>/pelanggan/produk.php" class="tautan-kembali"><span class="ikon-kembali" aria-hidden="true">‹</span> Kembali ke katalog</a>
+<a href="<?= BASE_URL ?>/pelanggan/produk.php" class="tautan-kembali"><?= ikon_tautan('tas') ?>Kembali ke katalog</a>
 
 <div class="row g-4 g-lg-5 mt-1">
 

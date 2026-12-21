@@ -124,13 +124,9 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                 <span class="text-muted">(kosongkan bila tidak diganti)</span>
                             <?php endif; ?>
                         </label>
+                        <?= kotak_gambar($editId > 0 && $data['gambar'] ? BASE_URL . '/uploads/produk/' . $data['gambar'] : null, 110) ?>
                         <input type="file" class="form-control" id="gambar" name="gambar"
                                accept="image/jpeg,image/png,image/webp">
-
-                        <?php if ($editId > 0 && $data['gambar']): ?>
-                            <img src="<?= BASE_URL ?>/uploads/produk/<?= e($data['gambar']) ?>"
-                                 alt="" class="rounded mt-2 thumb-90">
-                        <?php endif; ?>
                     </div>
 
                     <div class="mb-3">

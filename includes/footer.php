@@ -45,12 +45,10 @@
             </div>
 
             <div class="col-lg-3 col-md-12">
-                <h2 class="judul-kaki">Kontak</h2>
-                <p class="teks-kaki mb-2">
-                    Pondok Benowo Indah Blok CD No.&nbsp;8<br>
-                    Surabaya, Jawa Timur
-                </p>
-                <p class="teks-kaki mb-0">Minimum custom order <?= MIN_QTY_CUSTOM ?> pcs</p>
+                <h2 class="judul-kaki">Lokasi</h2>
+                <a class="tautan-kaki teks-kaki mb-0" href="https://maps.app.goo.gl/cVTUnWjdQdzmWBCw5?g_st=aw" target="_blank" rel="noopener">
+                    Jl. Pondok Benowo Indah BLOK AT No.7, Babat Jerawat, Kec. Pakal, Kota Surabaya, Jawa Timur 60197
+                </a>
             </div>
 
         </div>

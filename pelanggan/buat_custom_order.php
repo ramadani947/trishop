@@ -249,7 +249,7 @@ require_once __DIR__ . '/../includes/header.php';
         <div class="alert alert-danger"><?= e($error) ?></div>
     <?php endif; ?>
 
-    <a href="<?= BASE_URL ?>/pelanggan/detail_produk.php?id=<?= (int) $produk['id'] ?>" class="tautan-kembali">&larr; Kembali ke detail produk</a>
+    <a href="<?= BASE_URL ?>/pelanggan/detail_produk.php?id=<?= (int) $produk['id'] ?>" class="tautan-kembali"><?= ikon_tautan('kotak') ?>Kembali ke detail produk</a>
 
     <h1 class="judul-halaman mt-3">
         Buat Custom Order
