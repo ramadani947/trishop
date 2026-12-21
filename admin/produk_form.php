@@ -41,7 +41,7 @@ if ($isEdit) {
 
 // --- Kelola warna preview produk ---------------------------------------
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus', 'warna_toggle'], true)) {
     if (!$isEdit) {
         set_flash('danger', 'Simpan produk terlebih dahulu sebelum menambahkan warna preview.');
         redirect(BASE_URL . '/admin/produk_form.php');
@@ -55,10 +55,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     $stmt->execute([$warnaId, $id]);
     $warnaLama = $warnaId ? $stmt->fetch() : null;
 
+    if (($_POST['aksi'] ?? '') === 'warna_toggle') {
+        if (!$warnaLama) {
+            set_flash('danger', 'Warna tidak ditemukan untuk produk ini.');
+        } else {
+            $statusBaru = $warnaLama['status'] === 'aktif' ? 'nonaktif' : 'aktif';
+            $stmt = $pdo->prepare('UPDATE produk_warna SET status = ? WHERE id = ? AND produk_id = ?');
+            $stmt->execute([$statusBaru, $warnaId, $id]);
+            set_flash('success', $statusBaru === 'aktif' ? 'Warna berhasil diaktifkan.' : 'Warna berhasil dinonaktifkan.');
+        }
+        redirect(BASE_URL . '/admin/produk_form.php?id=' . $id . '#form-warna');
+    }
+
     if (($_POST['aksi'] ?? '') === 'warna_hapus') {
         if ($warnaLama) {
-            $cekRiwayat = $pdo->prepare('SELECT COUNT(*) FROM detail_pesanan WHERE warna_id = ?');
-            $cekRiwayat->execute([$warnaId]);
+            $cekRiwayat = $pdo->prepare(
+                'SELECT (SELECT COUNT(*) FROM detail_pesanan WHERE warna_id = ?) + '
+                . '(SELECT COUNT(*) FROM detail_custom WHERE warna_id = ?)'
+            );
+            $cekRiwayat->execute([$warnaId, $warnaId]);
             if ((int) $cekRiwayat->fetchColumn() > 0) {
                 // Riwayat custom order menyimpan warna dan nama file preview. Simpan
                 // baris serta file, hanya nonaktifkan agar pesanan lama tetap utuh.
@@ -544,8 +559,17 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <div class="fw-semibold mb-2 mt-2">Daftar warna</div>
             <?php
             $daftarTemplatePreview = [];
+            $warnaPernahDipesan = [];
             $warnaIds = array_column($daftarWarna, 'id');
             $placeholders = implode(',', array_fill(0, count($warnaIds), '?'));
+            $stmtRiwayatWarna = $pdo->prepare(
+                "SELECT warna_id FROM detail_pesanan WHERE warna_id IN ($placeholders)
+                 UNION SELECT warna_id FROM detail_custom WHERE warna_id IN ($placeholders)"
+            );
+            $stmtRiwayatWarna->execute(array_merge($warnaIds, $warnaIds));
+            foreach ($stmtRiwayatWarna->fetchAll(PDO::FETCH_COLUMN) as $warnaPernah) {
+                $warnaPernahDipesan[(int) $warnaPernah] = true;
+            }
             $stmt = $pdo->prepare("SELECT tdp.*, td.nama_desain FROM template_desain_preview tdp JOIN template_desain td ON td.id = tdp.template_desain_id WHERE tdp.warna_id IN ($placeholders) AND tdp.status = 'aktif'");
             $stmt->execute($warnaIds);
             foreach ($stmt->fetchAll() as $tp) {
@@ -574,7 +598,28 @@ require_once __DIR__ . '/../includes/admin_header.php';
                 <td><span style="display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:middle;background:<?= e($w['kode_warna']) ?>"></span> <?= e($w['nama_warna']) ?></td>
                 <td class="text-center"><?= (int) $w['stok'] ?></td>
                 <td><?= e(ucfirst($w['status'])) ?></td>
-                <td><div class="d-flex gap-1"><a class="btn btn-sm btn-outline-primary" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>&edit_warna=<?= (int) $w['id'] ?>#form-warna">Edit</a><form method="post" onsubmit="konfirmasiForm(event, this, 'Hapus warna ini?');"><?= csrf_field() ?><input type="hidden" name="aksi" value="warna_hapus"><input type="hidden" name="warna_id" value="<?= (int) $w['id'] ?>"><button class="btn btn-sm btn-outline-danger">Hapus</button></form></div></td>
+                <td>
+                    <div class="aksi-tabel">
+                        <a class="btn btn-sm btn-outline-primary" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>&edit_warna=<?= (int) $w['id'] ?>#form-warna">Edit</a>
+                        <?php if (isset($warnaPernahDipesan[(int) $w['id']])): ?>
+                            <form method="post" <?= $w['status'] === 'aktif' ? 'onsubmit="konfirmasiForm(event, this, \'Nonaktifkan warna ini? Warna tidak akan tersedia untuk pesanan baru.\');"' : '' ?>>
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="aksi" value="warna_toggle">
+                                <input type="hidden" name="warna_id" value="<?= (int) $w['id'] ?>">
+                                <button type="submit" class="btn btn-sm <?= $w['status'] === 'aktif' ? 'btn-outline-danger' : 'btn-outline-success' ?>">
+                                    <?= $w['status'] === 'aktif' ? 'Nonaktifkan' : 'Aktifkan' ?>
+                                </button>
+                            </form>
+                        <?php else: ?>
+                            <form method="post" onsubmit="konfirmasiForm(event, this, 'Hapus warna ini?');">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="aksi" value="warna_hapus">
+                                <input type="hidden" name="warna_id" value="<?= (int) $w['id'] ?>">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Hapus</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </td>
             </tr><?php endforeach; ?>
             </tbody></table></div>
         <?php else: ?><div class="text-muted small">Belum ada warna preview. Pelanggan tetap dapat memesan, tetapi tidak diminta memilih warna.</div><?php endif; ?>
