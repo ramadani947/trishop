@@ -175,7 +175,8 @@ function kotak_gambar($url = null, $tinggi = 120, $alt = '')
         ? '<img src="' . e($url) . '" alt="' . e($alt) . '" style="max-width:100%;max-height:100%;object-fit:contain">'
         : '<span class="small text-muted">Belum ada gambar</span>';
 
-    return '<div class="mb-2" style="' . $gaya . '">' . $isi . '</div>';
+    // data-kotak-gambar: dikenali preview_gambar.js, yang menampilkan berkas baru pilihan admin di kotak ini.
+    return '<div class="mb-2" data-kotak-gambar style="' . $gaya . '">' . $isi . '</div>';
 }
 
 // ---------------------------------------------------------------------------

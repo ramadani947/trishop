@@ -121,9 +121,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : 'Nama dan gelar wajib diisi untuk desain wisuda.';
     }
 
-    // Catatan tambahan hanya berlaku untuk desain unggahan; template lain
-    // hanya menyimpan informasi personal yang diminta atau tidak menyimpan teks.
-    if ($kategoriInfoDesain === 'template_lain') {
+    // Kolom "catatan" kini hanya dipakai untuk info personal desain ulang tahun dan wisuda
+    // (nama & umur / nama & gelar). Desain unggahan dan template lain tidak menyimpan teks.
+    if (!in_array($kategoriInfoDesain, ['ulang_tahun', 'wisuda'], true)) {
         $pilihan['catatan'] = '';
     }
 
@@ -420,13 +420,6 @@ require_once __DIR__ . '/../includes/header.php';
                             <input type="text" class="form-control" id="info-desain" name="catatan"
                                    value="<?= e($pilihan['catatan']) ?>" disabled>
                         </div>
-                        <div class="mb-0" id="catatan-wrapper" hidden>
-                            <label for="catatan-upload" class="form-label">
-                                Catatan untuk Penjual <span class="text-muted">(opsional)</span>
-                            </label>
-                            <textarea class="form-control" id="catatan-upload" name="catatan"
-                                      rows="3" placeholder="Contoh: warna tali hitam, sablon di sisi depan" disabled><?= e($pilihan['catatan']) ?></textarea>
-                        </div>
                     </div>
                 </div>
 
@@ -455,7 +448,7 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
 
-                <!-- Langkah 3: jumlah dan catatan -->
+                <!-- Langkah 3: jumlah -->
                 <div class="card mb-4">
                     <div class="card-header">3. Jumlah Pesanan</div>
                     <div class="card-body">

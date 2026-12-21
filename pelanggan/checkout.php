@@ -157,10 +157,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'buat_pe
         // setelah Midtrans mengonfirmasi pembayaran berhasil.
 
         $stmt = $pdo->prepare(
-            "INSERT INTO pesanan (kode_pesanan, user_id, jenis_pesanan, total_harga, status, catatan)
-             VALUES (?, ?, 'ready_stock', ?, 'menunggu_pembayaran', ?)"
+            "INSERT INTO pesanan (kode_pesanan, user_id, jenis_pesanan, total_harga, status)
+             VALUES (?, ?, 'ready_stock', ?, 'menunggu_pembayaran')"
         );
-        $stmt->execute([$kode, $user['id'], $total, trim($_POST['catatan'] ?? '')]);
+        $stmt->execute([$kode, $user['id'], $total]);
 
         $idBaru = (int) $pdo->lastInsertId();
 
@@ -409,14 +409,6 @@ require_once __DIR__ . '/../includes/header.php';
                     </div>
                 </div>
 
-                <div class="card mt-3">
-                    <div class="card-body">
-                        <label for="catatan" class="form-label">
-                            Catatan untuk Penjual <span class="text-muted">(opsional)</span>
-                        </label>
-                        <textarea class="form-control" id="catatan" name="catatan" rows="2"></textarea>
-                    </div>
-                </div>
             </div>
 
             <div class="col-lg-4">

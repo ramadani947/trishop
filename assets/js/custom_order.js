@@ -373,8 +373,6 @@
         var infoWrapper = document.getElementById('info-desain-wrapper');
         var infoInput = document.getElementById('info-desain');
         var infoLabel = document.getElementById('info-desain-label');
-        var noteWrapper = document.getElementById('catatan-wrapper');
-        var noteInput = document.getElementById('catatan-upload');
 
         if (infoWrapper && infoInput && infoLabel) {
             infoWrapper.hidden = category !== 'ulang_tahun' && category !== 'wisuda';
@@ -387,10 +385,6 @@
                 infoLabel.textContent = 'Masukkan nama & gelar';
                 infoInput.placeholder = 'Contoh: Alya, S.Kom.';
             }
-        }
-        if (noteWrapper && noteInput) {
-            noteWrapper.hidden = category !== 'upload';
-            noteInput.disabled = noteWrapper.hidden;
         }
     }
 

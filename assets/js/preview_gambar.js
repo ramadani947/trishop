@@ -1,13 +1,12 @@
 /**
  * Pratinjau gambar sebelum diunggah pada formulir admin.
- * Saat admin memilih berkas lewat input <input type="file">, tampilkan
- * pratinjau segera dari berkas lokal tanpa menunggu form disimpan.
- * Berkas yang dipilih ditampilkan sebagai Data URL di bawah input;
- * gambar yang sudah ada di server disembunyikan sementara hingga
- * input dikosongkan lagi.
  *
- * Setiap input mendapat elemen pratinjau sendiri meskipun input
- * tidak memiliki atribut id (misal input array template_preview[]).
+ * Saat admin memilih berkas lewat <input type="file">, gambarnya langsung tampil di kotak
+ * pratinjau milik input itu (kotak yang dibuat kotak_gambar() di PHP), pada posisi dan ukuran
+ * yang sama dengan gambar yang sudah tersimpan. Bila pilihan dikosongkan lagi, isi kotak
+ * kembali ke gambar tersimpan atau tulisan "Belum ada gambar".
+ *
+ * Input yang tidak punya kotak (jarang) memakai cadangan: gambar kecil di bawah input.
  */
 
 (function () {
@@ -15,7 +14,37 @@
 
     document.querySelectorAll('input[type="file"][accept*="image"]').forEach(function (input) {
 
-        // Buat ID unik untuk elemen pratinjau milik input ini.
+        var kotak = input.parentElement.querySelector('[data-kotak-gambar]');
+
+        if (kotak) {
+            var isiAsli = kotak.innerHTML;
+
+            input.addEventListener('change', function () {
+                var file = this.files && this.files[0];
+
+                if (!file || !file.type.match(/^image\//i)) {
+                    kotak.innerHTML = isiAsli;
+                    return;
+                }
+
+                var reader = new FileReader();
+                reader.onload = function (e) {
+                    var img = document.createElement('img');
+                    img.src = e.target.result;
+                    img.alt = '';
+                    img.style.maxWidth = '100%';
+                    img.style.maxHeight = '100%';
+                    img.style.objectFit = 'contain';
+                    kotak.innerHTML = '';
+                    kotak.appendChild(img);
+                };
+                reader.readAsDataURL(file);
+            });
+
+            return;
+        }
+
+        // --- Cadangan untuk input tanpa kotak pratinjau ---
         if (!input.id) {
             input.id = 'preview-input-' + (++hitung);
         }
@@ -39,8 +68,6 @@
             input.parentElement.appendChild(preview);
         }
 
-        // Gambar yang sudah ada dari server (jika mode edit), akan
-        // disembunyikan sementara saat ada berkas baru dipilih.
         var existingImg = input.parentElement.querySelector('img:not(#' + previewId + ')');
 
         input.addEventListener('change', function () {

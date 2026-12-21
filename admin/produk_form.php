@@ -81,6 +81,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     $kodeWarna = trim($_POST['kode_warna'] ?? '');
     $stokWarna = (int) ($_POST['stok_warna'] ?? 0);
     $statusWarna = status_aktif_dari_post('status_warna');
+
+    // Semua gambar wajib terisi sebelum warna disimpan: gambar preview, PNG template tas kosong,
+    // dan preview untuk setiap template desain. Gambar dianggap terisi bila ada unggahan baru,
+    // atau sudah tersimpan dan tidak sedang dicentang hapus. Diperiksa sebelum berkas apa pun
+    // diunggah, supaya kegagalan validasi tidak meninggalkan berkas yatim di server.
+    $adaiKiriman = function ($berkas, $indeks = null) {
+        $kode = $indeks === null ? ($berkas['error'] ?? UPLOAD_ERR_NO_FILE) : ($berkas['error'][$indeks] ?? UPLOAD_ERR_NO_FILE);
+        return $kode !== UPLOAD_ERR_NO_FILE;
+    };
+    $previewTersimpan = [];
+    if ($warnaLama) {
+        $stmt = $pdo->prepare('SELECT template_desain_id FROM template_desain_preview WHERE warna_id = ?');
+        $stmt->execute([$warnaId]);
+        foreach ($stmt->fetchAll() as $baris) {
+            $previewTersimpan[(int) $baris['template_desain_id']] = true;
+        }
+    }
+
+    $belumDiisi = [];
+    if (!$adaiKiriman($_FILES['gambar_preview'] ?? null)
+        && !($warnaLama && !empty($warnaLama['gambar_preview']) && empty($_POST['hapus_gambar_preview']))) {
+        $belumDiisi[] = 'Gambar preview';
+    }
+    if (!$adaiKiriman($_FILES['gambar_template_png'] ?? null)
+        && !($warnaLama && !empty($warnaLama['gambar_template_preview']) && empty($_POST['hapus_template_png']))) {
+        $belumDiisi[] = 'PNG template tas kosong';
+    }
+    foreach ($daftarTemplate as $tpl) {
+        $tplId = (int) $tpl['id'];
+        if (!$adaiKiriman($previewsInput, $tplId)
+            && !(!empty($previewTersimpan[$tplId]) && empty($hapusPreviews[$tplId]))) {
+            $belumDiisi[] = 'Preview ' . $tpl['nama_desain'];
+        }
+    }
+    $galatWajib = $belumDiisi
+        ? 'Semua gambar wajib diisi sebelum warna disimpan. Belum diisi: ' . implode(', ', $belumDiisi) . '.'
+        : '';
+
     $fileLama = $warnaLama['gambar_preview'] ?? null;
     $unggahan = $_FILES['gambar_preview'] ?? null;
     $gambarPreview = $fileLama;
@@ -91,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
         $berkasPreviewDihapus = $fileLama;
         $gambarPreview = null;
     }
-    if (is_array($unggahan) && ($unggahan['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+    if ($galatWajib === '' && is_array($unggahan) && ($unggahan['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
         $fileBaru = upload_file($unggahan, 'preview', 2097152, 'preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
         if ($fileBaru === false) {
             $galatUpload = 'Gambar preview gagal diunggah. Gunakan JPG, PNG, atau WEBP maksimal 2 MB.';
@@ -104,17 +142,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     $unggahanTemplate = $_FILES['gambar_template_png'] ?? null;
     $hapusTemplate = !empty($_POST['hapus_template_png']);
 
-    if ($hapusTemplate && $templateLama) {
-        hapus_file('preview-png', $templateLama);
-        $templateLama = null;
-    }
+    if ($galatWajib === '') {
+        if ($hapusTemplate && $templateLama) {
+            hapus_file('preview-png', $templateLama);
+            $templateLama = null;
+        }
 
-    [$gambarTemplate, $galatTemplate] = ganti_file_png($unggahanTemplate, 'preview-png', $templateLama, 'template-preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
+        [$gambarTemplate, $galatTemplate] = ganti_file_png($unggahanTemplate, 'preview-png', $templateLama, 'template-preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
+    } else {
+        // Validasi gagal: tidak ada yang diunggah atau dihapus.
+        $gambarTemplate = $templateLama;
+        $galatTemplate  = '';
+    }
 
     if (!$warnaLama && $warnaId > 0) {
         $error = 'Warna tidak ditemukan untuk produk ini.';
     } elseif ($namaWarna === '') {
         $error = 'Nama warna wajib diisi.';
+    } elseif ($galatWajib !== '') {
+        $error = $galatWajib;
     } elseif (!is_numeric($stokWarna) || $stokWarna < 0) {
         $error = 'Stok warna harus berupa angka nol atau lebih.';
     } elseif (!preg_match('/^#[0-9A-Fa-f]{6}$/', $kodeWarna)) {
@@ -224,10 +270,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['aksi'] ?? '', ['w
         $adaUnggahanBaru = is_array($_FILES['gambar'] ?? null)
             && ($_FILES['gambar']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
 
-        if ($isEdit && !empty($_POST['hapus_gambar_produk']) && !$adaUnggahanBaru && $data['gambar']) {
-            // Hapus gambar produk tanpa menggantinya.
-            hapus_file('produk', $data['gambar']);
-            $namaGambar = null;
+        // Gambar produk wajib ada: unggahan baru, atau gambar lama yang masih tersimpan (mode edit).
+        $gambarLamaAda = $isEdit && berkas_unggahan_ada('produk', $data['gambar']);
+
+        if (!$adaUnggahanBaru && !$gambarLamaAda) {
+            $error = 'Gambar produk wajib diisi.';
         } elseif ($adaUnggahanBaru) {
             $namaBaru = upload_file($_FILES['gambar'], 'produk', 2097152, 'produk-' . $data['nama_produk']);
             if ($namaBaru === false) {
@@ -294,6 +341,9 @@ if ($isEdit) {
 }
 
 $judulHalaman = $isEdit ? 'Edit Produk' : 'Tambah Produk';
+
+// Gambar produk wajib; gambar yang sudah tersimpan tidak perlu diunggah ulang saat edit.
+$gambarProdukAda = $isEdit && berkas_unggahan_ada('produk', $data['gambar'] ?? null);
 $menuAktif    = 'produk';
 require_once __DIR__ . '/../includes/admin_header.php';
 ?>
@@ -334,22 +384,16 @@ require_once __DIR__ . '/../includes/admin_header.php';
                     <div class="mb-3">
                         <label for="gambar" class="form-label">
                             Gambar Produk
-                            <?php if ($isEdit): ?>
+                            <?php if ($gambarProdukAda): ?>
                                 <span class="text-muted">(kosongkan bila tidak diganti)</span>
+                            <?php else: ?>
+                                <span class="text-danger">*</span>
                             <?php endif; ?>
                         </label>
-                        <?= kotak_gambar($isEdit && $data['gambar'] ? BASE_URL . '/uploads/produk/' . $data['gambar'] : null, 160) ?>
+                        <?= kotak_gambar($gambarProdukAda ? BASE_URL . '/uploads/produk/' . $data['gambar'] : null, 160) ?>
                         <input type="file" class="form-control" id="gambar" name="gambar"
-                               accept="image/jpeg,image/png,image/webp">
-                        <div class="form-text">Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
-
-                        <?php if ($isEdit && $data['gambar']): ?>
-                            <div class="form-check mt-2">
-                                <input class="form-check-input" type="checkbox" id="hapus_gambar_produk"
-                                       name="hapus_gambar_produk" value="1">
-                                <label class="form-check-label small" for="hapus_gambar_produk">Hapus gambar produk</label>
-                            </div>
-                        <?php endif; ?>
+                               accept="image/jpeg,image/png,image/webp" <?= $gambarProdukAda ? '' : 'required' ?>>
+                        <div class="form-text"><?= $gambarProdukAda ? '' : 'Wajib diisi. ' ?>Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
                     </div>
 
                     <div class="mb-4">
@@ -380,6 +424,11 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <?php if ($error && in_array($_POST['aksi'] ?? '', ['warna_simpan', 'warna_hapus'], true)): ?>
             <div class="alert alert-danger py-2"><?= e($error) ?></div>
         <?php endif; ?>
+        <?php
+        // Gambar yang sudah tersimpan tidak perlu diunggah ulang saat mengedit warna.
+        $adaPreview = $warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview']);
+        $adaPng     = $warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview']);
+        ?>
         <form method="post" enctype="multipart/form-data" class="mb-4" id="form-warna"><?= csrf_field() ?>
             <input type="hidden" name="aksi" value="warna_simpan">
             <input type="hidden" name="warna_id" value="<?= (int) ($warnaEdit['id'] ?? 0) ?>">
@@ -423,20 +472,20 @@ require_once __DIR__ . '/../includes/admin_header.php';
 
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label" for="gambar_preview">Gambar preview <?= $warnaEdit ? '' : '<span class="text-danger">*</span>' ?></label>
+                            <label class="form-label" for="gambar_preview">Gambar preview <?= $adaPreview ? '' : '<span class="text-danger">*</span>' ?></label>
                             <?= kotak_gambar($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview']) ? BASE_URL . '/uploads/preview/' . $warnaEdit['gambar_preview'] : null, 120, 'Preview') ?>
-                            <input class="form-control" type="file" id="gambar_preview" name="gambar_preview" accept="image/jpeg,image/png,image/webp" <?= $warnaEdit ? '' : 'required' ?>>
-                            <div class="form-text"><?= $warnaEdit ? 'Kosongkan bila tidak diganti. ' : 'Wajib untuk warna baru. ' ?>Tampil di panel pilihan warna.</div>
+                            <input class="form-control" type="file" id="gambar_preview" name="gambar_preview" accept="image/jpeg,image/png,image/webp" <?= $adaPreview ? '' : 'required' ?>>
+                            <div class="form-text"><?= $adaPreview ? 'Kosongkan bila tidak diganti. ' : 'Wajib diisi. ' ?>Tampil di panel pilihan warna.</div>
                             <?php if ($warnaEdit && berkas_unggahan_ada('preview', $warnaEdit['gambar_preview'])): ?>
                                 <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_gambar_preview" name="hapus_gambar_preview" value="1"><label class="form-check-label small" for="hapus_gambar_preview">Hapus gambar preview</label></div>
                             <?php endif; ?>
                         </div>
 
                         <div class="col-md-6">
-                            <label class="form-label" for="gambar_template_png">PNG template tas kosong <span class="text-muted fw-normal">(opsional)</span></label>
+                            <label class="form-label" for="gambar_template_png">PNG template tas kosong <?= $adaPng ? '' : '<span class="text-danger">*</span>' ?></label>
                             <?= kotak_gambar($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview']) ? BASE_URL . '/uploads/preview-png/' . $warnaEdit['gambar_template_preview'] : null, 120, 'Template') ?>
-                            <input class="form-control" type="file" id="gambar_template_png" name="gambar_template_png" accept="image/png">
-                            <div class="form-text">PNG transparan, jadi latar di belakang desain pelanggan. Bila kosong, dipakai gambar preview.</div>
+                            <input class="form-control" type="file" id="gambar_template_png" name="gambar_template_png" accept="image/png" <?= $adaPng ? '' : 'required' ?>>
+                            <div class="form-text"><?= $adaPng ? 'Kosongkan bila tidak diganti. ' : 'Wajib diisi. ' ?>PNG transparan, jadi latar di belakang desain pelanggan.</div>
                             <?php if ($warnaEdit && berkas_unggahan_ada('preview-png', $warnaEdit['gambar_template_preview'])): ?>
                                 <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="hapus_template_png" name="hapus_template_png" value="1"><label class="form-check-label small" for="hapus_template_png">Hapus template</label></div>
                             <?php endif; ?>
@@ -449,17 +498,20 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <hr class="my-4">
 
             <!-- Langkah 3: preview per template desain -->
-            <div class="small text-uppercase text-muted fw-semibold mb-1" style="letter-spacing:.04em">3. Preview template desain <span class="text-muted text-lowercase fw-normal">(opsional)</span></div>
-            <p class="form-text mt-0 mb-3">Preview untuk tiap template pada warna ini (mis. Desain Wisuda). Tampil ke pelanggan saat memilih template tersebut.</p>
+            <div class="small text-uppercase text-muted fw-semibold mb-1" style="letter-spacing:.04em">3. Preview template desain</div>
+            <p class="form-text mt-0 mb-3">Wajib diisi untuk setiap template (mis. Desain Wisuda). Tampil ke pelanggan saat memilih template tersebut.</p>
 
             <div class="row g-3">
                 <?php foreach ($daftarTemplate as $tpl): ?>
-                    <?php $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null; ?>
+                    <?php
+                    $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null;
+                    $adaTpl  = $tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview']);
+                    ?>
                     <div class="col-sm-6 col-lg-3">
                         <div class="border rounded-3 p-3 h-100">
-                            <label class="form-label small fw-semibold d-block mb-2" for="tpl_<?= (int) $tpl['id'] ?>"><?= e($tpl['nama_desain']) ?></label>
+                            <label class="form-label small fw-semibold d-block mb-2" for="tpl_<?= (int) $tpl['id'] ?>"><?= e($tpl['nama_desain']) ?> <?= $adaTpl ? '' : '<span class="text-danger">*</span>' ?></label>
                             <?= kotak_gambar($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview']) ? BASE_URL . '/uploads/desain/' . $tplPrev['file_preview'] : null, 90) ?>
-                            <input type="file" class="form-control form-control-sm" id="tpl_<?= (int) $tpl['id'] ?>" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp">
+                            <input type="file" class="form-control form-control-sm" id="tpl_<?= (int) $tpl['id'] ?>" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp" <?= $adaTpl ? '' : 'required' ?>>
                             <?php if ($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview'])): ?>
                                 <div class="form-check mt-2">
                                     <input class="form-check-input" type="checkbox" id="hapus_tpl_<?= (int) $tpl['id'] ?>" name="hapus_template_preview[<?= (int) $tpl['id'] ?>]" value="1">
