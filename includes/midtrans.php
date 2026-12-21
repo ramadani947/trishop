@@ -270,37 +270,16 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
             $stmt->execute([$statusPesananBaru, $row['pesanan_id']]);
 
             if ($stmt->rowCount() > 0) {
-                // Kurangi stok hanya setelah pembayaran ready stock berhasil.
-                // Pembaruan status yang bersyarat di atas menjamin stok hanya
-                // dikurangi sekali meski webhook dan cek_status berjalan bersamaan.
-                if ($statusPesananBaru !== 'canceled' && $row['jenis_pesanan'] === 'ready_stock') {
-                    // Stok sekarang dielola per-warna (produk_warna.stok), bukan per-tas (produk.stok).
+                // Stok ready stock sudah direservasi ketika pesanan dibuat.
+                // Jika transaksi ditolak/expired, lepaskan reservasi tepat satu kali.
+                if ($statusPesananBaru === 'canceled' && $row['jenis_pesanan'] === 'ready_stock') {
                     $detail = $pdo->prepare("SELECT produk_id, qty, warna_id FROM detail_pesanan WHERE pesanan_id = ?");
                     $detail->execute([$row['pesanan_id']]);
-
-                    $kunciStok = $pdo->prepare("SELECT stok FROM produk_warna WHERE id = ? AND produk_id = ? FOR UPDATE");
-                    $kurangiWarna = $pdo->prepare(
-                        "UPDATE produk_warna
-                         SET stok = CASE WHEN stok >= ? THEN stok - ? ELSE 0 END
-                         WHERE id = ? AND produk_id = ?"
-                    );
-
+                    $kembalikan = $pdo->prepare('UPDATE produk_warna SET stok = stok + ? WHERE id = ? AND produk_id = ?');
                     foreach ($detail->fetchAll() as $item) {
-                        if (empty($item['warna_id'])) {
-                            continue;
+                        if (!empty($item['warna_id'])) {
+                            $kembalikan->execute([(int) $item['qty'], $item['warna_id'], $item['produk_id']]);
                         }
-
-                        $kunciStok->execute([$item['warna_id'], $item['produk_id']]);
-                        $stokSisa = (int) $kunciStok->fetchColumn();
-
-                        if ($stokSisa < (int) $item['qty']) {
-                            error_log('STOK KURANG setelah bayar: pesanan_id=' . $row['pesanan_id']
-                                . ' warna_id=' . $item['warna_id']
-                                . ' butuh=' . (int) $item['qty']
-                                . ' sisa=' . $stokSisa);
-                        }
-
-                        $kurangiWarna->execute([(int) $item['qty'], (int) $item['qty'], $item['warna_id'], $item['produk_id']]);
                     }
                 }
 

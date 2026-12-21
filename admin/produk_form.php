@@ -57,6 +57,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
 
     if (($_POST['aksi'] ?? '') === 'warna_hapus') {
         if ($warnaLama) {
+            $cekRiwayat = $pdo->prepare('SELECT COUNT(*) FROM detail_pesanan WHERE warna_id = ?');
+            $cekRiwayat->execute([$warnaId]);
+            if ((int) $cekRiwayat->fetchColumn() > 0) {
+                // Riwayat custom order menyimpan warna dan nama file preview. Simpan
+                // baris serta file, hanya nonaktifkan agar pesanan lama tetap utuh.
+                $pdo->prepare("UPDATE produk_warna SET status = 'nonaktif' WHERE id = ? AND produk_id = ?")
+                    ->execute([$warnaId, $id]);
+                set_flash('info', 'Warna pernah dipakai pada pesanan. Warna dinonaktifkan agar preview pesanan lama tetap tersedia.');
+                redirect(BASE_URL . '/admin/produk_form.php?id=' . $id);
+            }
+
             // Bersihkan file terkait warna sebelum baris dihapus.
             hapus_file('preview', $warnaLama['gambar_preview'] ?? null);
             hapus_file('preview-png', $warnaLama['gambar_template_preview'] ?? null);

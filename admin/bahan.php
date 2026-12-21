@@ -30,10 +30,20 @@ if ($editId > 0) {
     $data = $lama;
 }
 
-// --- Hapus --------------------------------------------------------------
+// --- Hapus atau nonaktifkan ---------------------------------------------
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus') {
     hapus_master($pdo, 'bahan', (int) ($_POST['id'] ?? 0));
+    redirect(BASE_URL . '/admin/bahan.php');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'nonaktifkan') {
+    $idNonaktif = (int) ($_POST['id'] ?? 0);
+    $stmt = $pdo->prepare("UPDATE bahan SET status = 'nonaktif' WHERE id = ? AND status = 'aktif'");
+    $stmt->execute([$idNonaktif]);
+    set_flash($stmt->rowCount() ? 'success' : 'warning', $stmt->rowCount()
+        ? 'Bahan berhasil dinonaktifkan dan tidak lagi tersedia untuk pesanan baru.'
+        : 'Bahan tidak ditemukan atau sudah nonaktif.');
     redirect(BASE_URL . '/admin/bahan.php');
 }
 
@@ -193,6 +203,14 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                     <div class="aksi-tabel">
                                         <a href="?edit=<?= (int) $b['id'] ?>"
                                            class="btn btn-sm btn-outline-primary">Edit</a>
+                                        <?php if ($b['status'] === 'aktif'): ?>
+                                            <form method="post" onsubmit="konfirmasiForm(event, this, 'Nonaktifkan bahan ini? Bahan tidak akan tersedia untuk pesanan baru.');">
+                                                <?= csrf_field() ?>
+                                                <input type="hidden" name="aksi" value="nonaktifkan">
+                                                <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger">Nonaktifkan</button>
+                                            </form>
+                                        <?php endif; ?>
                                         <?= tombol_hapus($b['id'], 'Hapus bahan ' . $b['nama_bahan'] . '?') ?>
                                     </div>
                                 </td>

@@ -67,22 +67,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ubah_st
                 $batalMidtrans = midtrans_batalkan_transaksi($bayar['order_id_midtrans']);
 
                 if (!empty($batalMidtrans['sudah_dibayar'])) {
+                    $pdo->rollBack();
                     set_flash('warning', 'Pesanan tidak dapat dibatalkan karena pembayarannya sudah berhasil.');
+                    redirect(BASE_URL . '/admin/pesanan.php');
+                }
+                if (empty($batalMidtrans['sukses'])) {
+                    $pdo->rollBack();
+                    set_flash('warning', 'Pembatalan dihentikan karena transaksi Midtrans belum berhasil ditutup. Coba lagi setelah memeriksa status pembayaran.');
                     redirect(BASE_URL . '/admin/pesanan.php');
                 }
             }
         }
 
-        $pdo->prepare("UPDATE pesanan SET status = ? WHERE id = ?")->execute([$statusBaru, $id]);
+        $ubahStatus = $pdo->prepare('UPDATE pesanan SET status = ? WHERE id = ? AND status = ?');
+        $ubahStatus->execute([$statusBaru, $id, $pesanan['status']]);
+        if ($ubahStatus->rowCount() !== 1) {
+            $pdo->rollBack();
+            set_flash('warning', 'Status pesanan berubah. Muat ulang daftar pesanan lalu coba lagi.');
+            redirect(BASE_URL . '/admin/pesanan.php');
+        }
 
-        // Pengurangan stok tidak ditangani di sini. Stok ready stock berkurang
-        // saat Midtrans memastikan pembayaran berhasil, di dalam
-        // midtrans_terapkan_status() pada includes/midtrans.php.
-        //
-        // Stok dikembalikan apabila pesanan yang sudah dibayar dibatalkan.
-        if (pesanan_sudah_dibayar($pesanan['status'])
-            && $statusBaru === 'canceled'
-            && $pesanan['jenis_pesanan'] === 'ready_stock') {
+        // Lepaskan reservasi stok untuk pesanan ready stock yang dibatalkan.
+        // Ini juga mencakup pesanan belum dibayar; paid cancellation mengembalikan
+        // stok yang sama karena reservasi sudah dipotong saat checkout.
+        if ($statusBaru === 'canceled' && $pesanan['jenis_pesanan'] === 'ready_stock') {
 
             $detail = $pdo->prepare("SELECT produk_id, qty, warna_id FROM detail_pesanan WHERE pesanan_id = ?");
             $detail->execute([$id]);

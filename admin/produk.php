@@ -119,7 +119,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                         <form method="post"><?= csrf_field() ?>
                                             <input type="hidden" name="aksi" value="nonaktif">
                                             <input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
-                                            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                            <button type="submit" class="btn btn-sm btn-outline-danger"
                                                     title="Produk pernah dipesan, tidak bisa dihapus">Nonaktifkan</button>
                                         </form>
                                     <?php else: ?>

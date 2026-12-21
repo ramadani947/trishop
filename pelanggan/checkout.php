@@ -56,6 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'batalka
             . 'Status pesanan telah diperbarui.');
         redirect(BASE_URL . '/pelanggan/pesanan_saya.php');
     }
+    if (empty($tutup['sukses'])) {
+        set_flash('warning', 'Pembatalan dihentikan karena transaksi Midtrans belum berhasil ditutup. Coba lagi setelah memeriksa status pembayaran.');
+        redirect(BASE_URL . '/pelanggan/checkout.php?pesanan=' . $idBatal);
+    }
 
     try {
         $pdo->beginTransaction();
@@ -69,8 +73,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'batalka
             redirect(BASE_URL . '/pelanggan/pesanan_saya.php');
         }
 
-        // Pesanan yang belum dibayar belum mengurangi stok, jadi pembatalan
-        // tidak perlu mengubah stok produk.
+        // Batalkan reservasi stok ready stock bersama perubahan status, sehingga
+        // checkout lain dapat membeli kembali unit yang dilepas.
+        if ($stmtBatal->rowCount() > 0) {
+            $detailBatal = $pdo->prepare("SELECT produk_id, qty, warna_id FROM detail_pesanan WHERE pesanan_id = ?");
+            $detailBatal->execute([$idBatal]);
+            $kembalikanStok = $pdo->prepare('UPDATE produk_warna SET stok = stok + ? WHERE id = ? AND produk_id = ?');
+            foreach ($detailBatal->fetchAll() as $itemBatal) {
+                if (!empty($itemBatal['warna_id'])) {
+                    $kembalikanStok->execute([(int) $itemBatal['qty'], $itemBatal['warna_id'], $itemBatal['produk_id']]);
+                }
+            }
+        }
+
         if (!empty($target['order_id_midtrans'])) {
             $pdo->prepare("UPDATE pembayaran SET status_pembayaran = 'cancel' WHERE pesanan_id = ?")
                 ->execute([$idBatal]);
@@ -153,8 +168,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'buat_pe
 
         $kode = generate_kode_pesanan($pdo);
 
-        // Stok tidak dikurangi saat pesanan dibuat. Perubahan stok dilakukan
-        // setelah Midtrans mengonfirmasi pembayaran berhasil.
+        // Reservasi stok dilakukan atomik sebelum pesanan dibuat agar dua checkout
+        // bersamaan tidak dapat menjual unit yang sama. Pembatalan/expiry melepasnya.
+        $kunciStok = $pdo->prepare("SELECT stok FROM produk_warna WHERE id = ? AND produk_id = ? AND status = 'aktif' FOR UPDATE");
+        $kurangiStok = $pdo->prepare('UPDATE produk_warna SET stok = stok - ? WHERE id = ? AND produk_id = ? AND stok >= ?');
+        foreach ($items as $item) {
+            if (empty($item['warna_id'])) {
+                continue;
+            }
+            $qty = (int) $item['qty'];
+            $kunciStok->execute([$item['warna_id'], $item['produk_id']]);
+            $stokTerkini = $kunciStok->fetchColumn();
+            if ($stokTerkini === false || (int) $stokTerkini < $qty) {
+                throw new PDOException('Stok berubah saat checkout. Silakan perbarui keranjang dan coba lagi.');
+            }
+            $kurangiStok->execute([$qty, $item['warna_id'], $item['produk_id'], $qty]);
+            if ($kurangiStok->rowCount() !== 1) {
+                throw new PDOException('Stok berubah saat checkout. Silakan perbarui keranjang dan coba lagi.');
+            }
+        }
 
         $stmt = $pdo->prepare(
             "INSERT INTO pesanan (kode_pesanan, user_id, jenis_pesanan, total_harga, status)
