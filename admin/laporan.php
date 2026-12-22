@@ -24,6 +24,19 @@ $tanggalAkhir = $_GET['tanggal_akhir'] ?? date('Y-m-d');
 $tanggalAwal  = is_string($tanggalAwal) ? $tanggalAwal : '';
 $tanggalAkhir = is_string($tanggalAkhir) ? $tanggalAkhir : '';
 
+// Filter pelanggan (opsional): 0 berarti semua pelanggan.
+$pelangganId     = (int) ($_GET['pelanggan'] ?? 0);
+$daftarPelanggan = $pdo->query("SELECT id, nama, email FROM users WHERE role = 'pelanggan' ORDER BY nama")->fetchAll();
+$namaPelanggan   = '';
+foreach ($daftarPelanggan as $u) {
+    if ((int) $u['id'] === $pelangganId) {
+        $namaPelanggan = $u['nama'];
+    }
+}
+if ($namaPelanggan === '') {
+    $pelangganId = 0;
+}
+
 $transaksi       = [];
 $jumlahTrx       = 0;
 $totalPendapatan = 0;
@@ -55,6 +68,12 @@ if ($error === '') {
     // yang ditampilkan, sedangkan join-nya berisiko menggandakan baris laporan
     // bila sebuah pesanan sampai punya lebih dari satu catatan pembayaran.
     $batasAkhir = (new DateTimeImmutable($tanggalAkhir))->modify('+1 day')->format('Y-m-d 00:00:00');
+    $syaratPelanggan = $pelangganId > 0 ? 'AND p.user_id = ?' : '';
+    $parameter = [$tanggalAwal . ' 00:00:00', $batasAkhir];
+    if ($pelangganId > 0) {
+        $parameter[] = $pelangganId;
+    }
+
     $stmt = $pdo->prepare(
         "SELECT p.kode_pesanan, p.jenis_pesanan, p.total_harga, p.status,
                 p.tanggal_pesanan, u.nama
@@ -63,9 +82,10 @@ if ($error === '') {
          WHERE p.status IN ('diproses','selesai')
            AND p.tanggal_pesanan >= ?
            AND p.tanggal_pesanan < ?
+           $syaratPelanggan
          ORDER BY p.tanggal_pesanan ASC"
     );
-    $stmt->execute([$tanggalAwal . ' 00:00:00', $batasAkhir]);
+    $stmt->execute($parameter);
     $transaksi = $stmt->fetchAll();
 
     $jumlahTrx = count($transaksi);
@@ -129,7 +149,19 @@ require_once __DIR__ . '/../includes/admin_header.php';
                        value="<?= e($tanggalAkhir) ?>" required>
             </div>
 
-            <div class="col-md-6 d-flex gap-2">
+            <div class="col-md-3">
+                <label for="pelanggan" class="form-label">Pelanggan</label>
+                <select class="form-select" id="pelanggan" name="pelanggan">
+                    <option value="0">Semua Pelanggan</option>
+                    <?php foreach ($daftarPelanggan as $u): ?>
+                        <option value="<?= (int) $u['id'] ?>" <?= (int) $u['id'] === $pelangganId ? 'selected' : '' ?>>
+                            <?= e($u['nama'] . ' (' . $u['email'] . ')') ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="col-md-3 d-flex gap-2">
                 <button class="btn btn-primary">Tampilkan Laporan</button>
 
                 <?php if ($error === '' && $jumlahTrx > 0): ?>
@@ -152,7 +184,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
     <div class="alert alert-secondary no-print">
         Data transaksi pada rentang tanggal
         <?= date('d/m/Y', strtotime($tanggalAwal)) ?> sampai
-        <?= date('d/m/Y', strtotime($tanggalAkhir)) ?> tidak tersedia.
+        <?= date('d/m/Y', strtotime($tanggalAkhir)) ?>
+        <?= $pelangganId > 0 ? 'untuk pelanggan ' . e($namaPelanggan) : '' ?> tidak tersedia.
     </div>
 
 <?php else: ?>
@@ -187,6 +220,9 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         Periode <?= $tglAwalObj->format('d') . ' ' . $bulanIndo[(int) $tglAwalObj->format('n')] . ' ' . $tglAwalObj->format('Y') ?>
                         s.d. <?= $tglAkhirObj->format('d') . ' ' . $bulanIndo[(int) $tglAkhirObj->format('n')] . ' ' . $tglAkhirObj->format('Y') ?>
                     </div>
+                    <?php if ($pelangganId > 0): ?>
+                        <div style="font-size: 13px;">Pelanggan: <?= e($namaPelanggan) ?></div>
+                    <?php endif; ?>
                 </div>
             </div>
 
