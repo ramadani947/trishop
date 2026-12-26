@@ -693,10 +693,6 @@ window.addEventListener('beforeunload', hentikanPollingStatus);
 
 document.getElementById('btn-bayar').addEventListener('click', function () {
     snap.pay(<?= json_encode($snapToken) ?>, {
-        // Paksa tombol "Return to merchant's page" kembali ke situs ini,
-        // bukan finish URL global/example.com dari pengaturan dashboard Midtrans.
-        // order_id dibawa eksplisit supaya halaman tujuan dapat sinkronkan transaksi tepat.
-        redirect_url: <?= json_encode(BASE_URL . '/payment/selesai.php?order_id=' . rawurlencode($orderId)) ?>,
         // onSuccess dipanggil Midtrans setelah pembayaran berhasil. Perbarui
         // status pesanan, lalu tampilkan konfirmasi sebelum pelanggan memilih
         // untuk membuka daftar pesanan.
