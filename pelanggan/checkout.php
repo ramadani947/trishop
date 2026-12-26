@@ -286,7 +286,6 @@ if ($pesananId === 0) {
     $pembayaran = $stmt->fetch();
 
     $snapToken = $pembayaran['snap_token'] ?? null;
-    $orderId = $pembayaran['order_id_midtrans'] ?? '';
 
     if (!$snapToken) {
         // order_id wajib unik secara global dan permanen di sisi Midtrans: sebuah order_id yang
@@ -341,7 +340,7 @@ if ($pesananId === 0) {
             // tidak pernah berjalan. Tanpa alamat ini, Midtrans memakai alamat
             // bawaannya (example.com) dan pelanggan tersesat keluar dari sistem.
             'callbacks' => [
-                'finish' => BASE_URL . '/payment/selesai.php?order_id=' . rawurlencode($orderId),
+                'finish' => BASE_URL . '/payment/selesai.php',
             ],
         ]);
 
