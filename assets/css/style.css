@@ -1502,7 +1502,7 @@ textarea.form-control {
     box-shadow: 0 0 0 4px rgba(var(--tss-terracotta-rgb), .18);
 }
 
-/* Garis jahit menandai pilihan yang aktif */
+/* Garis jahit menandai pilihan yang aktif; kartu bahan tidak memakainya. */
 
 .opsi-card:has(input:checked)::before {
     content: '';
@@ -1521,6 +1521,10 @@ textarea.form-control {
         transparent 6px,
         transparent 11px
     );
+}
+
+.opsi-bahan:has(input:checked)::before {
+    display: none;
 }
 
 .opsi-cek {
@@ -2612,6 +2616,46 @@ p {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
     }
+}
+
+/* Paginasi pesanan memakai gaya pill yang sama dengan tab penyaring. */
+.pagination.pagination-pesanan {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.pagination.pagination-pesanan .page-item .page-link {
+    border: 1px solid rgba(255, 255, 255, .72);
+    border-radius: var(--tss-radius-bulat) !important;
+    padding: .5rem 1.15rem;
+    background: rgba(255, 255, 255, .42);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, .72), rgba(255, 255, 255, .18));
+    color: var(--tss-abu);
+    font-size: .84rem;
+    font-weight: 600;
+    -webkit-backdrop-filter: saturate(150%) blur(12px);
+    backdrop-filter: saturate(150%) blur(12px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.88), 0 4px 12px rgba(var(--tss-navy-tua-rgb), .08);
+}
+
+.pagination.pagination-pesanan .page-item .page-link:hover {
+    border-color: var(--tss-terracotta);
+    color: var(--tss-navy-tua);
+    transform: none;
+    box-shadow: none;
+}
+
+.pagination.pagination-pesanan .page-item.active .page-link {
+    background-image: linear-gradient(135deg, rgba(var(--tss-navy-tua-rgb), .96), rgba(var(--tss-terracotta-tua-rgb), .92));
+    background-color: var(--tss-navy-tua);
+    border-color: rgba(255, 255, 255, .42);
+    color: #fff;
+    -webkit-backdrop-filter: saturate(160%) blur(14px);
+    backdrop-filter: saturate(160%) blur(14px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 5px 14px rgba(var(--tss-navy-tua-rgb), .16);
 }
 
 /* ---- Breadcrumb berkaca ---- */

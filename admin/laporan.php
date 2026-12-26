@@ -24,16 +24,25 @@ $tanggalAkhir = $_GET['tanggal_akhir'] ?? date('Y-m-d');
 $tanggalAwal  = is_string($tanggalAwal) ? $tanggalAwal : '';
 $tanggalAkhir = is_string($tanggalAkhir) ? $tanggalAkhir : '';
 
+$jenisPesanan = $_GET['jenis'] ?? 'semua';
+if (!in_array($jenisPesanan, ['semua', 'ready_stock', 'custom'], true)) {
+    $jenisPesanan = 'semua';
+}
+$labelJenisFilter = [
+    'ready_stock' => 'Ready stock',
+    'custom' => 'Custom order',
+];
+
 // Filter pelanggan (opsional): 0 berarti semua pelanggan.
 $pelangganId     = (int) ($_GET['pelanggan'] ?? 0);
 $daftarPelanggan = $pdo->query("SELECT id, nama, email FROM users WHERE role = 'pelanggan' ORDER BY nama")->fetchAll();
-$namaPelanggan   = '';
+$emailPelanggan = '';
 foreach ($daftarPelanggan as $u) {
     if ((int) $u['id'] === $pelangganId) {
-        $namaPelanggan = $u['nama'];
+        $emailPelanggan = $u['email'];
     }
 }
-if ($namaPelanggan === '') {
+if ($emailPelanggan === '') {
     $pelangganId = 0;
 }
 
@@ -69,20 +78,25 @@ if ($error === '') {
     // bila sebuah pesanan sampai punya lebih dari satu catatan pembayaran.
     $batasAkhir = (new DateTimeImmutable($tanggalAkhir))->modify('+1 day')->format('Y-m-d 00:00:00');
     $syaratPelanggan = $pelangganId > 0 ? 'AND p.user_id = ?' : '';
+    $syaratJenis = $jenisPesanan !== 'semua' ? 'AND p.jenis_pesanan = ?' : '';
     $parameter = [$tanggalAwal . ' 00:00:00', $batasAkhir];
     if ($pelangganId > 0) {
         $parameter[] = $pelangganId;
     }
+    if ($jenisPesanan !== 'semua') {
+        $parameter[] = $jenisPesanan;
+    }
 
     $stmt = $pdo->prepare(
         "SELECT p.kode_pesanan, p.jenis_pesanan, p.total_harga, p.status,
-                p.tanggal_pesanan, u.nama
+                p.tanggal_pesanan, u.email
          FROM pesanan p
          JOIN users u ON u.id = p.user_id
          WHERE p.status IN ('diproses','selesai')
            AND p.tanggal_pesanan >= ?
            AND p.tanggal_pesanan < ?
            $syaratPelanggan
+           $syaratJenis
          ORDER BY p.tanggal_pesanan ASC"
     );
     $stmt->execute($parameter);
@@ -113,6 +127,11 @@ require_once __DIR__ . '/../includes/admin_header.php';
 ?>
 
 <style>
+@page {
+    size: A4 landscape;
+    margin: 12mm;
+}
+
 @media print {
     .no-print, footer { display: none !important; }
     main { padding: 0 !important; }
@@ -127,9 +146,42 @@ require_once __DIR__ . '/../includes/admin_header.php';
     .table-responsive {
         overflow: visible !important;
         border-radius: 0 !important;
+        width: 100% !important;
+    }
+    .tabel-laporan-pesanan {
+        width: 100% !important;
+        table-layout: auto !important;
+        font-size: 9pt !important;
+    }
+    .tabel-laporan-pesanan thead {
+        display: table-header-group;
+    }
+    .tabel-laporan-pesanan tr {
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+    .ringkasan-total-laporan {
+        page-break-inside: avoid;
+        break-inside: avoid;
+    }
+    .tabel-laporan-pesanan th,
+    .tabel-laporan-pesanan td {
+        padding: 5px 7px !important;
+        white-space: nowrap;
+    }
+    .tabel-laporan-pesanan th:nth-child(4),
+    .tabel-laporan-pesanan td:nth-child(4) {
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 }
 #kop-surat { display: none; }
+
+/* Gunakan border model terpisah agar garis tabel tidak menimpa radius sudut header. */
+.tabel-laporan-pesanan {
+    border-collapse: separate;
+    border-spacing: 0;
+}
 </style>
 
 <!-- Filter rentang tanggal -->
@@ -137,32 +189,41 @@ require_once __DIR__ . '/../includes/admin_header.php';
     <div class="card-body">
         <form method="get" class="row g-3 align-items-end">
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label for="tanggal_awal" class="form-label">Tanggal Awal</label>
                 <input type="date" class="form-control" id="tanggal_awal" name="tanggal_awal"
                        value="<?= e($tanggalAwal) ?>" required>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-2">
                 <label for="tanggal_akhir" class="form-label">Tanggal Akhir</label>
                 <input type="date" class="form-control" id="tanggal_akhir" name="tanggal_akhir"
                        value="<?= e($tanggalAkhir) ?>" required>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-4 col-lg-3">
                 <label for="pelanggan" class="form-label">Pelanggan</label>
                 <select class="form-select" id="pelanggan" name="pelanggan">
                     <option value="0">Semua Pelanggan</option>
                     <?php foreach ($daftarPelanggan as $u): ?>
                         <option value="<?= (int) $u['id'] ?>" <?= (int) $u['id'] === $pelangganId ? 'selected' : '' ?>>
-                            <?= e($u['nama'] . ' (' . $u['email'] . ')') ?>
+                            <?= e($u['email']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
             </div>
 
-            <div class="col-md-3 d-flex gap-2">
-                <button class="btn btn-primary">Tampilkan Laporan</button>
+            <div class="col-md-2">
+                <label for="jenis" class="form-label">Jenis Pesanan</label>
+                <select class="form-select" id="jenis" name="jenis">
+                    <option value="semua" <?= $jenisPesanan === 'semua' ? 'selected' : '' ?>>Semua Jenis</option>
+                    <option value="ready_stock" <?= $jenisPesanan === 'ready_stock' ? 'selected' : '' ?>>Ready Stock</option>
+                    <option value="custom" <?= $jenisPesanan === 'custom' ? 'selected' : '' ?>>Custom Order</option>
+                </select>
+            </div>
+
+            <div class="col-md-4 col-lg-3 d-flex flex-nowrap align-items-end justify-content-lg-end gap-2">
+                <button class="btn btn-primary text-nowrap">Tampilkan</button>
 
                 <?php if ($error === '' && $jumlahTrx > 0): ?>
                     <button type="button" class="btn btn-outline-secondary" onclick="window.print();">
@@ -185,7 +246,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
         Data transaksi pada rentang tanggal
         <?= date('d/m/Y', strtotime($tanggalAwal)) ?> sampai
         <?= date('d/m/Y', strtotime($tanggalAkhir)) ?>
-        <?= $pelangganId > 0 ? 'untuk pelanggan ' . e($namaPelanggan) : '' ?> tidak tersedia.
+        <?= $pelangganId > 0 ? 'untuk pelanggan ' . e($emailPelanggan) : '' ?> tidak tersedia.
     </div>
 
 <?php else: ?>
@@ -220,8 +281,11 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         Periode <?= $tglAwalObj->format('d') . ' ' . $bulanIndo[(int) $tglAwalObj->format('n')] . ' ' . $tglAwalObj->format('Y') ?>
                         s.d. <?= $tglAkhirObj->format('d') . ' ' . $bulanIndo[(int) $tglAkhirObj->format('n')] . ' ' . $tglAkhirObj->format('Y') ?>
                     </div>
+                    <?php if ($jenisPesanan !== 'semua'): ?>
+                        <div style="font-size: 13px;">Jenis Pesanan: <?= e($labelJenisFilter[$jenisPesanan]) ?></div>
+                    <?php endif; ?>
                     <?php if ($pelangganId > 0): ?>
-                        <div style="font-size: 13px;">Pelanggan: <?= e($namaPelanggan) ?></div>
+                        <div style="font-size: 13px;">Pelanggan: <?= e($emailPelanggan) ?></div>
                     <?php endif; ?>
                 </div>
             </div>
@@ -252,7 +316,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
             </div>
 
             <div class="table-responsive">
-                <table class="table table-bordered align-middle mb-0">
+                <table class="table table-bordered align-middle mb-0 tabel-laporan-pesanan">
                     <thead class="table-light">
                         <tr>
                             <th class="text-center" style="width: 40px;">No</th>
@@ -270,20 +334,18 @@ require_once __DIR__ . '/../includes/admin_header.php';
                             <td class="text-center"><?= $i + 1 ?></td>
                             <td><?= e($t['kode_pesanan']) ?></td>
                             <td><?= date('d/m/Y', strtotime($t['tanggal_pesanan'])) ?></td>
-                            <td><?= e($t['nama']) ?></td>
+                            <td><?= e($t['email']) ?></td>
                             <td><?= label_jenis($t['jenis_pesanan']) ?></td>
                             <td><?= e(label_status($t['status'])) ?></td>
                             <td class="text-end"><?= rupiah($t['total_harga']) ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>
-                    <tfoot class="table-light">
-                        <tr>
-                            <th colspan="6" class="text-end">Jumlah Transaksi: <?= $jumlahTrx ?></th>
-                            <th class="text-end"><?= rupiah($totalPendapatan) ?></th>
-                        </tr>
-                    </tfoot>
                 </table>
+                <div class="ringkasan-total-laporan d-flex justify-content-end gap-4 fw-semibold small mt-2">
+                    <span>Jumlah Transaksi: <?= $jumlahTrx ?></span>
+                    <span><?= rupiah($totalPendapatan) ?></span>
+                </div>
             </div>
 
             <!-- Tanda tangan, hanya tampil saat dicetak -->

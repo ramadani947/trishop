@@ -10,10 +10,16 @@ require_once __DIR__ . '/../includes/init.php';
 
 tolak_admin();
 
-$sql    = "SELECT id, nama_produk, harga, gambar FROM produk WHERE status = 'aktif'";
+$pencarian = trim((string) ($_GET['q'] ?? ''));
+$sql = "SELECT id, nama_produk, harga, gambar FROM produk WHERE status = 'aktif'";
 $params = [];
 
-$stmt = $pdo->prepare($sql . " ORDER BY created_at DESC");
+if ($pencarian !== '') {
+    $sql .= ' AND nama_produk LIKE ?';
+    $params[] = '%' . $pencarian . '%';
+}
+
+$stmt = $pdo->prepare($sql . ' ORDER BY created_at DESC');
 $stmt->execute($params);
 $produk = $stmt->fetchAll();
 
@@ -27,6 +33,19 @@ require_once __DIR__ . '/../includes/header.php';
 
     <h1 class="judul-halaman">Produk<span class="sub">Tas yang sudah tersedia di gudang dan siap dikirim, tanpa menunggu proses produksi.</span></h1>
 
+<form method="get" class="mb-4" role="search">
+    <label for="cari-produk" class="form-label small fw-semibold">Cari produk</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="search" id="cari-produk" name="q" class="form-control flex-grow-1"
+                   style="min-width: 220px; max-width: 480px;"
+                   value="<?= e($pencarian) ?>" placeholder="Masukkan nama produk" autocomplete="off">
+            <button type="submit" class="btn btn-primary">Cari</button>
+            <?php if ($pencarian !== ''): ?>
+                <a href="<?= BASE_URL ?>/pelanggan/produk.php" class="btn btn-outline-secondary">Reset</a>
+            <?php endif; ?>
+        </div>
+</form>
+
 <div class="row g-4">
     <div class="col-lg-12">
 
@@ -34,7 +53,12 @@ require_once __DIR__ . '/../includes/header.php';
 
     <div class="kosong">
         <?= ikon_kosong('produk') ?>
-        <p class="text-muted mb-0">Belum ada produk tersedia.</p>
+        <p class="text-muted mb-0">
+            <?= $pencarian !== '' ? 'Produk tidak ditemukan untuk pencarian “' . e($pencarian) . '”.' : 'Belum ada produk tersedia.' ?>
+        </p>
+        <?php if ($pencarian !== ''): ?>
+            <a href="<?= BASE_URL ?>/pelanggan/produk.php" class="btn btn-outline-primary mt-3">Tampilkan Semua Produk</a>
+        <?php endif; ?>
     </div>
 
 <?php else: ?>

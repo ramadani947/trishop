@@ -11,6 +11,7 @@ wajib_pelanggan();
 
 $user   = user_aktif();
 $filter = $_GET['status'] ?? 'semua';
+$pencarian = trim((string) ($_GET['q'] ?? ''));
 
 // Sinkronkan status semua pesanan yang masih menunggu pembayaran agar
 // status terupdate walaupun pelanggan pindah halaman selama pembayaran
@@ -39,6 +40,11 @@ $params = [$user['id']];
 if (isset(daftar_status()[$filter])) {
     $where .= " AND p.status = ?";
     $params[] = $filter;
+}
+
+if ($pencarian !== '') {
+    $where .= ' AND p.kode_pesanan LIKE ?';
+    $params[] = '%' . $pencarian . '%';
 }
 
 $sql = "SELECT p.*, b.status_pembayaran, b.metode_pembayaran
@@ -88,18 +94,38 @@ require_once __DIR__ . '/../includes/header.php';
         <?php foreach (tab_status() as $key => $label): ?>
             <li class="nav-item">
                 <a class="nav-link <?= $filter === $key ? 'active' : '' ?>"
-                   href="?status=<?= $key ?>"><?= e($label) ?></a>
+                   href="?status=<?= e($key) ?>&amp;q=<?= urlencode($pencarian) ?>"><?= e($label) ?></a>
             </li>
         <?php endforeach; ?>
     </ul>
+
+    <form method="get" class="mb-4" role="search">
+        <input type="hidden" name="status" value="<?= e($filter) ?>">
+        <label for="cari-pesanan-saya" class="form-label small fw-semibold">Cari pesanan</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="search" id="cari-pesanan-saya" name="q" class="form-control flex-grow-1"
+                   style="min-width: 220px; max-width: 480px;"
+                   value="<?= e($pencarian) ?>" placeholder="Masukkan kode pesanan" autocomplete="off">
+            <button type="submit" class="btn btn-primary">Cari</button>
+            <?php if ($pencarian !== ''): ?>
+                <a href="?status=<?= e($filter) ?>" class="btn btn-outline-secondary">Reset</a>
+            <?php endif; ?>
+        </div>
+    </form>
 
     <?php if (empty($daftarPesanan)): ?>
 
         <div class="card">
             <div class="kosong">
                 <?= ikon_kosong('pesanan') ?>
-                <p class="text-muted mb-3">Belum ada pesanan pada kategori ini.</p>
-                <a href="<?= BASE_URL ?>/pelanggan/produk.php" class="btn btn-primary">Mulai Belanja</a>
+                <p class="text-muted mb-3">
+                    <?= $pencarian !== '' ? 'Pesanan dengan kode “' . e($pencarian) . '” tidak ditemukan pada kategori ini.' : 'Belum ada pesanan pada kategori ini.' ?>
+                </p>
+                <?php if ($pencarian !== ''): ?>
+                    <a href="?status=<?= e($filter) ?>" class="btn btn-outline-primary">Hapus Pencarian</a>
+                <?php else: ?>
+                    <a href="<?= BASE_URL ?>/pelanggan/produk.php" class="btn btn-primary">Mulai Belanja</a>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -225,15 +251,15 @@ require_once __DIR__ . '/../includes/header.php';
 
         <?php if ($totalHalaman > 1): ?>
             <nav class="mt-3" aria-label="Paginasi pesanan">
-                <ul class="pagination justify-content-center small">
+                <ul class="pagination pagination-pesanan justify-content-center small">
                     <?php if ($halaman > 1): ?>
-                        <li class="page-item"><a class="page-link" href="?status=<?= e($filter) ?>&halaman=<?= $halaman - 1 ?>">Sebelumnya</a></li>
+                        <li class="page-item"><a class="page-link" href="?status=<?= e($filter) ?>&amp;q=<?= urlencode($pencarian) ?>&amp;halaman=<?= $halaman - 1 ?>">Sebelumnya</a></li>
                     <?php endif; ?>
                     <?php for ($h = 1; $h <= $totalHalaman; $h++): ?>
-                        <li class="page-item <?= $h === $halaman ? 'active' : '' ?>"><a class="page-link" href="?status=<?= e($filter) ?>&halaman=<?= $h ?>"><?= $h ?></a></li>
+                        <li class="page-item <?= $h === $halaman ? 'active' : '' ?>"><a class="page-link pagination-nomor" href="?status=<?= e($filter) ?>&amp;q=<?= urlencode($pencarian) ?>&amp;halaman=<?= $h ?>"><?= $h ?></a></li>
                     <?php endfor; ?>
                     <?php if ($halaman < $totalHalaman): ?>
-                        <li class="page-item"><a class="page-link" href="?status=<?= e($filter) ?>&halaman=<?= $halaman + 1 ?>">Selanjutnya</a></li>
+                        <li class="page-item"><a class="page-link" href="?status=<?= e($filter) ?>&amp;q=<?= urlencode($pencarian) ?>&amp;halaman=<?= $halaman + 1 ?>">Selanjutnya</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>

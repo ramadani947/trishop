@@ -37,7 +37,7 @@ $stmt->execute([$produkId]);
 $daftarWarna = $stmt->fetchAll();
 
 // Pilihan jenis bahan yang tersedia (hanya yang status aktif).
-$daftarBahan = $pdo->query("SELECT id, nama_bahan, harga_bahan FROM bahan WHERE status = 'aktif' ORDER BY id")->fetchAll();
+$daftarBahan = $pdo->query("SELECT id, nama_bahan, harga_bahan, gambar FROM bahan WHERE status = 'aktif' ORDER BY id")->fetchAll();
 
 // Pilihan template desain yang tersedia (hanya yang status aktif).
 $daftarTemplate = $pdo->query("SELECT id, nama_desain, keterangan, file_desain FROM template_desain WHERE status = 'aktif' ORDER BY id")->fetchAll();
@@ -308,13 +308,18 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="row g-3">
                             <?php foreach ($daftarBahan as $b): ?>
                                 <div class="col-md-4 col-sm-6">
-                                    <label class="card h-100 opsi-card border">
+                                    <label class="card h-100 opsi-card opsi-bahan border">
                                         <input type="radio" name="bahan_id" value="<?= (int) $b['id'] ?>"
                                                data-faktor="<?= (float) $b['harga_bahan'] ?>"
                                                data-nama="<?= e($b['nama_bahan']) ?>"
                                                <?= $pilihan['bahan_id'] === (int) $b['id'] ? 'checked' : '' ?> required>
 
                                         <div class="card-body p-3">
+                                            <?php if (!empty($b['gambar']) && berkas_unggahan_ada('produk', $b['gambar'])): ?>
+                                                <img src="<?= BASE_URL ?>/uploads/produk/<?= rawurlencode($b['gambar']) ?>"
+                                                     alt="Bahan <?= e($b['nama_bahan']) ?>"
+                                                     class="w-100 mb-2" style="height: 72px; object-fit: cover; border-radius: var(--tss-radius-xs);">
+                                            <?php endif; ?>
                                             <div class="small fw-semibold">
                                                 <?= e($b['nama_bahan']) ?>
                                                 <span class="opsi-cek text-primary">&check;</span>

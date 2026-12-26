@@ -30,7 +30,7 @@ $statistik = $stmt->fetch();
 
 $pesananTerbaru = $pdo->query(
     "SELECT p.kode_pesanan, p.jenis_pesanan, p.total_harga,
-            p.status, p.tanggal_pesanan, u.nama
+            p.status, p.tanggal_pesanan, u.email
      FROM pesanan p
      JOIN users u ON u.id = p.user_id
      ORDER BY p.tanggal_pesanan DESC
@@ -43,12 +43,12 @@ require_once __DIR__ . '/../includes/admin_header.php';
 ?>
 
 <div class="row g-3 mb-4">
-
     <div class="col-xl-3 col-sm-6">
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-muted small">Produk Aktif</div>
-                <div><?= (int) $statistik['produk_aktif'] ?></div>
+                <div class="fs-4 fw-semibold mt-1"><?= (int) $statistik['produk_aktif'] ?></div>
+                <a href="<?= BASE_URL ?>/admin/produk.php" class="small">Kelola produk</a>
             </div>
         </div>
     </div>
@@ -57,13 +57,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-muted small">Pesanan Perlu Diproses</div>
-                <div><?= (int) $statistik['perlu_diproses'] ?></div>
-            </div>
-        </div>
-    </div>
-                <!-- Hanya custom order yang singgah di status ini. Pesanan
-                     ready stock langsung selesai begitu pembayaran masuk. -->
-                <div class="text-muted" style="font-size: 11px;">Custom order menunggu dikerjakan</div>
+                <div class="fs-4 fw-semibold mt-1"><?= (int) $statistik['perlu_diproses'] ?></div>
+                <div class="small text-muted">Custom order menunggu dikerjakan</div>
             </div>
         </div>
     </div>
@@ -72,7 +67,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-muted small">Transaksi Bulan Ini</div>
-                <div><?= (int) $statistik['transaksi_bulan_ini'] ?></div>
+                <div class="fs-4 fw-semibold mt-1"><?= (int) $statistik['transaksi_bulan_ini'] ?></div>
+                <div class="small text-muted">Pesanan diproses dan selesai</div>
             </div>
         </div>
     </div>
@@ -81,27 +77,26 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <div class="card h-100">
             <div class="card-body">
                 <div class="text-muted small">Pendapatan Bulan Ini</div>
-                <div class="mt-2"><?= rupiah($statistik['pendapatan_bulan_ini']) ?></div>
+                <div class="fs-5 fw-semibold mt-2 text-primary"><?= rupiah($statistik['pendapatan_bulan_ini']) ?></div>
+                <a href="<?= BASE_URL ?>/admin/laporan.php" class="small">Buka laporan</a>
             </div>
         </div>
     </div>
-
 </div>
 
-<div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <span>Pesanan Terbaru</span>
-        <a href="<?= BASE_URL ?>/admin/pesanan.php" class="btn btn-sm btn-outline-primary">
-            Lihat Semua
-        </a>
-    </div>
-
-    <div class="table-responsive">
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>Pesanan Terbaru</span>
+                <a href="<?= BASE_URL ?>/admin/pesanan.php" class="btn btn-sm btn-outline-primary">Lihat Semua</a>
+            </div>
+            <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
                     <th>Kode Pesanan</th>
-                    <th>Pelanggan</th>
+                    <th>Email</th>
                     <th>Jenis</th>
                     <th>Tanggal</th>
                     <th class="text-end">Total</th>
@@ -119,7 +114,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
                 <?php foreach ($pesananTerbaru as $row): ?>
                     <tr>
                         <td><?= e($row['kode_pesanan']) ?></td>
-                        <td><?= e($row['nama']) ?></td>
+                        <td><?= e($row['email']) ?></td>
                         <td><?= label_jenis($row['jenis_pesanan']) ?></td>
                         <td><?= date('d/m/Y H:i', strtotime($row['tanggal_pesanan'])) ?></td>
                         <td class="text-end"><?= rupiah($row['total_harga']) ?></td>
@@ -133,6 +128,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <?php endif; ?>
             </tbody>
         </table>
+            </div>
+        </div>
     </div>
 </div>
 

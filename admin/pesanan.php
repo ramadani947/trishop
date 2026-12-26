@@ -113,23 +113,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ubah_st
     }
 
     set_flash('success', 'Status pesanan ' . $pesanan['kode_pesanan'] . ' diperbarui menjadi ' . label_status($statusBaru) . '.');
-    redirect(BASE_URL . '/admin/pesanan.php?status=' . urlencode($_POST['filter'] ?? 'semua'));
+    redirect(BASE_URL . '/admin/pesanan.php?status=' . urlencode($_POST['filter'] ?? 'semua') . '&q=' . urlencode($_POST['q'] ?? '') . '&jenis=' . urlencode($_POST['jenis'] ?? 'semua'));
 }
 
 // --- Ambil daftar pesanan ----------------------------------------------
 
 $filter = $_GET['status'] ?? 'semua';
+$pencarian = trim((string) ($_GET['q'] ?? ''));
+$jenisPesanan = $_GET['jenis'] ?? 'semua';
+if (!in_array($jenisPesanan, ['semua', 'ready_stock', 'custom'], true)) {
+    $jenisPesanan = 'semua';
+}
 
 $sql = "SELECT p.*, u.nama, u.email, u.no_hp,
                b.status_pembayaran, b.metode_pembayaran
         FROM pesanan p
         JOIN users u ON u.id = p.user_id
         LEFT JOIN pembayaran b ON b.pesanan_id = p.id";
+$kondisi = [];
 $params = [];
 
 if (isset(daftar_status()[$filter])) {
-    $sql .= " WHERE p.status = ?";
+    $kondisi[] = 'p.status = ?';
     $params[] = $filter;
+}
+
+if ($jenisPesanan !== 'semua') {
+    $kondisi[] = 'p.jenis_pesanan = ?';
+    $params[] = $jenisPesanan;
+}
+
+if ($pencarian !== '') {
+    $pola = '%' . $pencarian . '%';
+    $kondisi[] = '(p.kode_pesanan LIKE ? OR u.nama LIKE ? OR u.email LIKE ? OR u.no_hp LIKE ?)';
+    array_push($params, $pola, $pola, $pola, $pola);
+}
+
+if ($kondisi) {
+    $sql .= ' WHERE ' . implode(' AND ', $kondisi);
 }
 
 $sql .= " ORDER BY p.tanggal_pesanan DESC";
@@ -153,7 +174,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
 <ul class="nav nav-pills mb-3 small">
     <?php foreach (tab_status() as $key => $label): ?>
         <li class="nav-item">
-            <a class="nav-link <?= $filter === $key ? 'active' : '' ?>" href="?status=<?= $key ?>">
+            <a class="nav-link <?= $filter === $key ? 'active' : '' ?>" href="?status=<?= e($key) ?>&amp;q=<?= urlencode($pencarian) ?>&amp;jenis=<?= e($jenisPesanan) ?>">
                 <?= e($label) ?>
                 <?php if ($key !== 'semua' && !empty($jumlahStatus[$key])): ?>
                     <span class="badge text-muted ms-1"><?= (int) $jumlahStatus[$key] ?></span>
@@ -162,6 +183,33 @@ require_once __DIR__ . '/../includes/admin_header.php';
         </li>
     <?php endforeach; ?>
 </ul>
+
+<form method="get" class="card mb-3">
+    <input type="hidden" name="status" value="<?= e($filter) ?>">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-lg-5">
+                <label for="cari-pesanan" class="form-label small fw-semibold">Cari pesanan</label>
+                <input type="search" id="cari-pesanan" name="q" class="form-control"
+                       value="<?= e($pencarian) ?>" placeholder="Kode pesanan, nama, email, atau nomor HP">
+            </div>
+            <div class="col-lg-4">
+                <label for="filter-jenis-pesanan" class="form-label small fw-semibold">Filter jenis pesanan</label>
+                <select id="filter-jenis-pesanan" class="form-select" name="jenis">
+                    <option value="semua" <?= $jenisPesanan === 'semua' ? 'selected' : '' ?>>Semua jenis pesanan</option>
+                    <option value="ready_stock" <?= $jenisPesanan === 'ready_stock' ? 'selected' : '' ?>>Ready stock</option>
+                    <option value="custom" <?= $jenisPesanan === 'custom' ? 'selected' : '' ?>>Custom order</option>
+                </select>
+            </div>
+            <div class="col-lg-3 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">Terapkan Filter</button>
+                <?php if ($pencarian !== '' || $jenisPesanan !== 'semua'): ?>
+                    <a class="btn btn-outline-secondary" href="?status=<?= e($filter) ?>">Reset</a>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+</form>
 
 <?php if (empty($daftarPesanan)): ?>
 
@@ -340,6 +388,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                 <input type="hidden" name="aksi" value="ubah_status">
                                 <input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
                                 <input type="hidden" name="filter" value="<?= e($filter) ?>">
+                                <input type="hidden" name="q" value="<?= e($pencarian) ?>">
+                                <input type="hidden" name="jenis" value="<?= e($jenisPesanan) ?>">
                                 <input type="hidden" name="status" value="selesai">
                                 <button type="submit" class="btn btn-sm btn-success">Tandai Selesai</button>
                             </form>
@@ -354,6 +404,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                 <input type="hidden" name="aksi" value="ubah_status">
                                 <input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
                                 <input type="hidden" name="filter" value="<?= e($filter) ?>">
+                                <input type="hidden" name="q" value="<?= e($pencarian) ?>">
+                                <input type="hidden" name="jenis" value="<?= e($jenisPesanan) ?>">
                                 <input type="hidden" name="status" value="canceled">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">Batalkan</button>
                             </form>
