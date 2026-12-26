@@ -340,7 +340,7 @@ if ($pesananId === 0) {
             // tidak pernah berjalan. Tanpa alamat ini, Midtrans memakai alamat
             // bawaannya (example.com) dan pelanggan tersesat keluar dari sistem.
             'callbacks' => [
-                'finish' => BASE_URL . '/payment/selesai.php',
+                'finish' => BASE_URL . '/payment/selesai.php?order_id=' . rawurlencode($orderId),
             ],
         ]);
 
