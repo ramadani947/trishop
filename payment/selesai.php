@@ -71,14 +71,11 @@ $jenisPesanan  = $rowPesanan['jenis_pesanan'];
 // metode redirect (DANA, ShopeePay) kadang membuat API Midtrans belum
 // segera merespons saat pelanggan appena kembali ke halaman finish.
 $statusDariMidtrans = null;
-$terjadiKesalahan = null;
 for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
     try {
         $statusDariMidtrans = midtrans_sinkronkan_status($pdo, $orderId);
-        $terjadiKesalahan = null;
         break;
     } catch (Exception $ex) {
-        $terjadiKesalahan = $ex;
         error_log('Midtrans Transaction::status gagal percobaan ke-' . $percobaan
             . ' (order_id=' . $orderId . '): ' . $ex->getMessage());
         if ($percobaan < 3) {
@@ -86,40 +83,9 @@ for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
         }
     }
 }
-if ($terjadiKesalahan !== null) {
-    // API Midtrans gagal dihubungi (mis. 404 Transaction doesn't exist).
-    // Midtrans hanya mengarahkan pelanggan ke halaman finish setelah
-    // pembayaran berhasil, jadi percayai pengalihan ini. Terapkan
-    // status settlement langsung melalui midtrans_terapkan_status() agar
-    // status pesanan dan pengurangan stok ikut diproses tanpa perlu
-    // memanggil API Midtrans lagi.
-    $statusDariMidtrans = midtrans_terapkan_status(
-        $pdo,
-        $orderId,
-        $_GET['transaction_status'] ?? 'settlement',
-        $_GET['fraud_status'] ?? null,
-        null,
-        null,
-        json_encode(['sumber' => 'finish_redirect_fallback', 'params' => $_GET]),
-        $rowPesanan['jumlah_bayar'] ?? null
-    );
-}
-
-// Cadangan bila tidak ada exception tapi status masih null (mis. API
-// berhasil tapi mengembalikan null): gunakan transaction_status dari
-// URL pengalihan finish jika tersedia.
-if ($statusDariMidtrans === null && isset($_GET['transaction_status'])) {
-    $statusDariMidtrans = midtrans_terapkan_status(
-        $pdo,
-        $orderId,
-        $_GET['transaction_status'],
-        $_GET['fraud_status'] ?? null,
-        null,
-        null,
-        json_encode(['sumber' => 'finish_redirect', 'params' => $_GET]),
-        null
-    );
-}
+// Redirect URL bukan bukti pembayaran dan parameternya dapat dipalsukan.
+// Jika status API Midtrans tidak berhasil dibaca, jangan menganggapnya settlement;
+// status tetap menunggu konfirmasi webhook atau sinkronisasi berikutnya.
 
 if ($statusDariMidtrans !== null) {
     $statusPesanan = $statusDariMidtrans;
