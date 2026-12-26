@@ -86,40 +86,10 @@ for ($percobaan = 1; $percobaan <= 3; $percobaan++) {
         }
     }
 }
-if ($terjadiKesalahan !== null) {
-    // API Midtrans gagal dihubungi (mis. 404 Transaction doesn't exist).
-    // Midtrans hanya mengarahkan pelanggan ke halaman finish setelah
-    // pembayaran berhasil, jadi percayai pengalihan ini. Terapkan
-    // status settlement langsung melalui midtrans_terapkan_status() agar
-    // status pesanan dan pengurangan stok ikut diproses tanpa perlu
-    // memanggil API Midtrans lagi.
-    $statusDariMidtrans = midtrans_terapkan_status(
-        $pdo,
-        $orderId,
-        $_GET['transaction_status'] ?? 'settlement',
-        $_GET['fraud_status'] ?? null,
-        null,
-        null,
-        json_encode(['sumber' => 'finish_redirect_fallback', 'params' => $_GET]),
-        $rowPesanan['jumlah_bayar'] ?? null
-    );
-}
-
-// Cadangan bila tidak ada exception tapi status masih null (mis. API
-// berhasil tapi mengembalikan null): gunakan transaction_status dari
-// URL pengalihan finish jika tersedia.
-if ($statusDariMidtrans === null && isset($_GET['transaction_status'])) {
-    $statusDariMidtrans = midtrans_terapkan_status(
-        $pdo,
-        $orderId,
-        $_GET['transaction_status'],
-        $_GET['fraud_status'] ?? null,
-        null,
-        null,
-        json_encode(['sumber' => 'finish_redirect', 'params' => $_GET]),
-        null
-    );
-}
+// Jangan pernah menganggap redirect browser sebagai bukti pembayaran: URL
+// dapat dibuka atau dimanipulasi pelanggan. Hanya status yang dibaca dari API
+// Midtrans atau webhook bertanda tangan yang boleh mengubah pembayaran/pesanan.
+// Jika API sementara gagal, webhook dan polling berikutnya akan menyinkronkan.
 
 if ($statusDariMidtrans !== null) {
     $statusPesanan = $statusDariMidtrans;

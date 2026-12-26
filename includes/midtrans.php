@@ -229,8 +229,18 @@ function midtrans_terapkan_status(PDO $pdo, $orderId, $transactionStatus, $fraud
     }
 
     // Tolak notifikasi bila jumlah yang diberi Midtrans tidak cocok dengan tagihan kami.
-    if ($grossAmount !== null && (string) $row['jumlah_bayar'] !== (string) $grossAmount) {
-        return null;
+    if ($grossAmount !== null) {
+        // Midtrans mengirim gross_amount sebagai string desimal (contoh "36000.00"),
+        // sedangkan jumlah_bayar pada database dapat tersimpan sebagai integer ("36000").
+        // Bandingkan nilai uang yang dinormalisasi agar webhook expire/settlement tidak
+        // ditolak hanya karena perbedaan format angka.
+        $jumlahLokal = filter_var($row['jumlah_bayar'], FILTER_VALIDATE_FLOAT);
+        $jumlahMidtrans = filter_var($grossAmount, FILTER_VALIDATE_FLOAT);
+        if ($jumlahLokal === false || $jumlahMidtrans === false
+            || abs((float) $jumlahLokal - (float) $jumlahMidtrans) > 0.00001) {
+            error_log('[MIDTRANS_STATUS] gross_amount tidak cocok order_id=' . $orderId);
+            return null;
+        }
     }
 
     // Hanya status Midtrans dalam daftar ini yang boleh ditulis ke tabel pembayaran.

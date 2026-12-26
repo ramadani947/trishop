@@ -286,6 +286,7 @@ if ($pesananId === 0) {
     $pembayaran = $stmt->fetch();
 
     $snapToken = $pembayaran['snap_token'] ?? null;
+    $orderId = $pembayaran['order_id_midtrans'] ?? '';
 
     if (!$snapToken) {
         // order_id wajib unik secara global dan permanen di sisi Midtrans: sebuah order_id yang
@@ -340,7 +341,7 @@ if ($pesananId === 0) {
             // tidak pernah berjalan. Tanpa alamat ini, Midtrans memakai alamat
             // bawaannya (example.com) dan pelanggan tersesat keluar dari sistem.
             'callbacks' => [
-                'finish' => BASE_URL . '/payment/selesai.php',
+                'finish' => BASE_URL . '/payment/selesai.php?order_id=' . rawurlencode($orderId),
             ],
         ]);
 
@@ -692,6 +693,10 @@ window.addEventListener('beforeunload', hentikanPollingStatus);
 
 document.getElementById('btn-bayar').addEventListener('click', function () {
     snap.pay(<?= json_encode($snapToken) ?>, {
+        // Paksa tombol "Return to merchant's page" kembali ke situs ini,
+        // bukan finish URL global/example.com dari pengaturan dashboard Midtrans.
+        // order_id dibawa eksplisit supaya halaman tujuan dapat sinkronkan transaksi tepat.
+        redirect_url: <?= json_encode(BASE_URL . '/payment/selesai.php?order_id=' . rawurlencode($orderId)) ?>,
         // onSuccess dipanggil Midtrans setelah pembayaran berhasil. Perbarui
         // status pesanan, lalu tampilkan konfirmasi sebelum pelanggan memilih
         // untuk membuka daftar pesanan.
