@@ -32,6 +32,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($toko['nama_toko'] === '') {
         $error = 'Nama usaha wajib diisi.';
+    } elseif (mb_strlen($toko['nama_toko'], 'UTF-8') > 150) {
+        $error = 'Nama usaha maksimal 150 karakter.';
+    } elseif (strlen($toko['alamat']) > 65000) {
+        $error = 'Alamat usaha terlalu panjang. Maksimal sekitar 65 KB.';
+    } elseif (mb_strlen($toko['no_telp'], 'UTF-8') > 20) {
+        $error = 'Nomor telepon maksimal 20 karakter.';
+    } elseif ($toko['no_telp'] !== '' && !preg_match('/^[\d\s\+\(\)\-\.]+$/', $toko['no_telp'])) {
+        $error = 'Nomor telepon hanya boleh berisi angka dan tanda +, -, (, ), atau titik.';
+    } elseif (mb_strlen($toko['email'], 'UTF-8') > 150) {
+        $error = 'Email maksimal 150 karakter.';
     } elseif ($toko['email'] !== '' && !email_valid($toko['email'])) {
         $error = 'Format email tidak valid.';
     }
@@ -122,12 +132,12 @@ require_once __DIR__ . '/../includes/admin_header.php';
                     <div class="mb-3">
                         <label for="nama_toko" class="form-label">Nama Usaha</label>
                         <input type="text" class="form-control" id="nama_toko" name="nama_toko"
-                               value="<?= e($toko['nama_toko']) ?>" required>
+                               value="<?= e($toko['nama_toko']) ?>" maxlength="150" required>
                     </div>
 
                     <div class="mb-3">
                         <label for="alamat" class="form-label">Alamat</label>
-                        <textarea class="form-control" id="alamat" name="alamat"
+                        <textarea class="form-control" id="alamat" name="alamat" maxlength="16000"
                                   rows="2"><?= e($toko['alamat']) ?></textarea>
                     </div>
 
@@ -135,13 +145,13 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         <div class="col-sm-6 mb-3">
                             <label for="no_telp" class="form-label">Nomor Telepon</label>
                             <input type="text" class="form-control" id="no_telp" name="no_telp"
-                                   value="<?= e($toko['no_telp']) ?>">
+                                   value="<?= e($toko['no_telp']) ?>" maxlength="20" inputmode="tel">
                         </div>
 
                         <div class="col-sm-6 mb-3">
                             <label for="email" class="form-label">Email</label>
                             <input type="email" class="form-control" id="email" name="email"
-                                   value="<?= e($toko['email']) ?>">
+                                   value="<?= e($toko['email']) ?>" maxlength="150">
                         </div>
                     </div>
 

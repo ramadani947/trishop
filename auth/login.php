@@ -15,14 +15,6 @@ if (is_login()) {
 $error = '';
 $email = '';
 
-// Peran yang dipilih pada form: 'pelanggan' (bawaan) atau 'admin'.
-$role_dipilih = $_SERVER['REQUEST_METHOD'] === 'POST'
-    ? ($_POST['role'] ?? '')
-    : ($_GET['role'] ?? '');
-if (!in_array($role_dipilih, ['pelanggan', 'admin'], true)) {
-    $role_dipilih = 'pelanggan';
-}
-
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email    = trim($_POST['email'] ?? '');
     $password = $_POST['password'] ?? '';
@@ -47,12 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $user = verifikasi_login($pdo, $email, $password);
 
-        if ($user && $user['role'] !== $role_dipilih) {
-            // Kredensial benar, tetapi tidak sesuai dengan opsi peran yang dipilih.
-            $error = $role_dipilih === 'admin'
-                ? 'Akun ini bukan akun admin. Silakan masuk sebagai pelanggan.'
-                : 'Akun ini adalah akun admin. Silakan masuk sebagai admin.';
-        } elseif ($user) {
+        if ($user) {
             login_user($user);
             unset($_SESSION[$kunciGagal]);
             set_flash('success', 'Selamat datang, ' . $user['nama'] . '.');
@@ -86,24 +73,6 @@ require_once __DIR__ . '/../includes/auth_header.php';
 
             <form method="post" action=""><?= csrf_field() ?>
 
-                <!-- Pilihan peran: pelanggan atau admin -->
-                <div class="mb-3">
-                    <label class="form-label">Masuk sebagai</label>
-                    <div class="auth-tombol-peran" role="group" aria-label="Pilihan peran login">
-                        <input type="radio" class="btn-check" name="role" id="role-pelanggan"
-                               value="pelanggan" <?= $role_dipilih === 'pelanggan' ? 'checked' : '' ?>>
-                        <label for="role-pelanggan">
-                            <i class="bi bi-person"></i> Pelanggan
-                        </label>
-
-                        <input type="radio" class="btn-check" name="role" id="role-admin"
-                               value="admin" <?= $role_dipilih === 'admin' ? 'checked' : '' ?>>
-                        <label for="role-admin">
-                            <i class="bi bi-lock"></i> Admin
-                        </label>
-                    </div>
-                </div>
-
                 <div class="mb-3">
                     <label for="email" class="form-label">Email</label>
                     <input type="email" class="form-control" id="email" name="email"
@@ -126,23 +95,5 @@ require_once __DIR__ . '/../includes/auth_header.php';
                 Belum punya akun?
                 <a href="<?= BASE_URL ?>/auth/register.php">Daftar di sini</a>
             </p>
-
-<script>
-// Tautan pendaftaran hanya relevan bagi pelanggan.
-(function () {
-    var tautan   = document.getElementById('tautan-daftar');
-    var opsiRole = document.querySelectorAll('input[name="role"]');
-
-    function perbarui() {
-        var admin = document.getElementById('role-admin').checked;
-        tautan.classList.toggle('d-none', admin);
-    }
-
-    opsiRole.forEach(function (opsi) {
-        opsi.addEventListener('change', perbarui);
-    });
-    perbarui();
-})();
-</script>
 
 <?php require_once __DIR__ . '/../includes/auth_footer.php'; ?>

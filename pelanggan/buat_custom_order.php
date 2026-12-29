@@ -111,6 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Jumlah pesanan minimal ' . MIN_QTY_CUSTOM . ' pcs.';
     } elseif ($pilihan['qty'] > 1000) {
         $error = 'Jumlah pesanan maksimal 1000 pcs.';
+    } elseif (strlen($pilihan['catatan']) > 65000) {
+        $error = 'Catatan desain terlalu panjang. Maksimal sekitar 65 KB.';
     } elseif ($pilihan['template_id'] <= 0 && (!isset($_FILES['file_desain']) || $_FILES['file_desain']['error'] !== UPLOAD_ERR_OK)) {
         $error = 'Pilih template desain atau unggah desain Anda sendiri.';
     }

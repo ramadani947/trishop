@@ -59,6 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
     if ($data['nama_bahan'] === '') {
         $error = 'Nama bahan wajib diisi.';
+    } elseif (mb_strlen($data['nama_bahan'], 'UTF-8') > 100) {
+        $error = 'Nama bahan maksimal 100 karakter.';
+    } elseif (strlen($data['deskripsi']) > 65000) {
+        $error = 'Deskripsi bahan terlalu panjang. Maksimal sekitar 65 KB.';
     } elseif (!is_numeric($data['harga_bahan']) || (float) $data['harga_bahan'] <= 0) {
         $error = 'Faktor bahan harus berupa angka lebih besar dari nol.';
     }
@@ -107,7 +111,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
                     <div class="mb-3">
                         <label for="nama_bahan" class="form-label">Nama Bahan</label>
                         <input type="text" class="form-control" id="nama_bahan" name="nama_bahan"
-                               value="<?= e($data['nama_bahan']) ?>" required>
+                               value="<?= e($data['nama_bahan']) ?>" maxlength="100" required>
                     </div>
 
                     <div class="mb-3">
@@ -123,7 +127,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         <label for="deskripsi" class="form-label">
                             Deskripsi <span class="text-muted">(opsional)</span>
                         </label>
-                        <textarea class="form-control" id="deskripsi" name="deskripsi"
+                        <textarea class="form-control" id="deskripsi" name="deskripsi" maxlength="16000"
                                   rows="2"><?= e($data['deskripsi']) ?></textarea>
                     </div>
 

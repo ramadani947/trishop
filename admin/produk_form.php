@@ -107,6 +107,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     $kodeWarna = trim($_POST['kode_warna'] ?? '');
     $stokWarna = (int) ($_POST['stok_warna'] ?? 0);
     $statusWarna = status_aktif_dari_post('status_warna');
+    if ($namaWarna === '') {
+        $error = 'Nama warna wajib diisi.';
+    } elseif (mb_strlen($namaWarna, 'UTF-8') > 50) {
+        $error = 'Nama warna maksimal 50 karakter.';
+    }
 
     // Semua gambar wajib terisi sebelum warna disimpan: gambar preview, PNG template tas kosong,
     // dan preview untuk setiap template desain. Gambar dianggap terisi bila ada unggahan baru,
@@ -155,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
         $berkasPreviewDihapus = $fileLama;
         $gambarPreview = null;
     }
-    if ($galatWajib === '' && is_array($unggahan) && ($unggahan['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+    if ($error === '' && $galatWajib === '' && is_array($unggahan) && ($unggahan['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
         $fileBaru = upload_file($unggahan, 'preview', 2097152, 'preview-warna-' . $namaWarna . '-' . $data['nama_produk']);
         if ($fileBaru === false) {
             $galatUpload = 'Gambar preview gagal diunggah. Gunakan JPG, PNG, atau WEBP maksimal 2 MB.';
@@ -168,7 +173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     $unggahanTemplate = $_FILES['gambar_template_png'] ?? null;
     $hapusTemplate = !empty($_POST['hapus_template_png']);
 
-    if ($galatWajib === '') {
+    if ($error === '' && $galatWajib === '') {
         if ($hapusTemplate && $templateLama) {
             hapus_file('preview-png', $templateLama);
             $templateLama = null;
@@ -185,6 +190,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
         $error = 'Warna tidak ditemukan untuk produk ini.';
     } elseif ($namaWarna === '') {
         $error = 'Nama warna wajib diisi.';
+    } elseif (mb_strlen($namaWarna, 'UTF-8') > 50) {
+        $error = 'Nama warna maksimal 50 karakter.';
     } elseif ($galatWajib !== '') {
         $error = $galatWajib;
     } elseif (!is_numeric($stokWarna) || $stokWarna < 0) {
@@ -283,6 +290,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['aksi'] ?? '', ['w
 
     if ($data['nama_produk'] === '') {
         $error = 'Nama produk wajib diisi.';
+    } elseif (mb_strlen($data['nama_produk'], 'UTF-8') > 150) {
+        $error = 'Nama produk maksimal 150 karakter.';
+    } elseif (strlen($data['deskripsi']) > 65000) {
+        $error = 'Deskripsi produk terlalu panjang. Maksimal sekitar 65 KB.';
     } elseif (!is_numeric($data['harga']) || (float) $data['harga'] <= 0) {
         $error = 'Harga harus berupa angka lebih besar dari nol.';
     }
@@ -388,14 +399,14 @@ require_once __DIR__ . '/../includes/admin_header.php';
                     <div class="mb-3">
                         <label for="nama_produk" class="form-label">Nama Produk</label>
                         <input type="text" class="form-control" id="nama_produk" name="nama_produk"
-                               value="<?= e($data['nama_produk']) ?>" required autofocus>
+                               value="<?= e($data['nama_produk']) ?>" maxlength="150" required autofocus>
                     </div>
 
                     <div class="mb-3">
                         <label for="deskripsi" class="form-label">
                             Deskripsi <span class="text-muted">(opsional)</span>
                         </label>
-                        <textarea class="form-control" id="deskripsi" name="deskripsi"
+                        <textarea class="form-control" id="deskripsi" name="deskripsi" maxlength="16000"
                                   rows="3"><?= e($data['deskripsi']) ?></textarea>
                     </div>
 
@@ -469,7 +480,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
 
                     <div class="mb-3">
                         <label class="form-label" for="nama_warna">Nama warna</label>
-                        <input class="form-control" id="nama_warna" name="nama_warna" placeholder="mis. Merah Maroon" value="<?= e($warnaEdit['nama_warna'] ?? '') ?>" required>
+                        <input class="form-control" id="nama_warna" name="nama_warna" placeholder="mis. Merah Maroon" value="<?= e($warnaEdit['nama_warna'] ?? '') ?>" maxlength="50" required>
                     </div>
 
                     <div class="row g-3">

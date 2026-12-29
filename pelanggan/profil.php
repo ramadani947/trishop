@@ -32,6 +32,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($profil['nama'] === '' || $profil['email'] === '') {
         $error = 'Nama dan email wajib diisi.';
+    } elseif (mb_strlen($profil['nama'], 'UTF-8') > 100) {
+        $error = 'Nama maksimal 100 karakter.';
+    } elseif (mb_strlen($profil['email'], 'UTF-8') > 150) {
+        $error = 'Email maksimal 150 karakter.';
+    } elseif (strlen($profil['alamat']) > 65000) {
+        $error = 'Alamat terlalu panjang. Maksimal sekitar 65 KB.';
     } elseif (!email_valid($profil['email'])) {
         $error = 'Format email tidak valid.';
     } elseif ($profil['no_hp'] !== '' && !preg_match('/^[\d\s\+\(\)\-\.]{8,20}$/', $profil['no_hp'])) {
@@ -106,19 +112,19 @@ require_once __DIR__ . '/../includes/header.php';
                         <div class="mb-3">
                             <label for="nama" class="form-label">Nama Lengkap</label>
                             <input type="text" class="form-control" id="nama" name="nama"
-                                   value="<?= e($profil['nama']) ?>" required>
+                                   value="<?= e($profil['nama']) ?>" maxlength="100" required>
                         </div>
 
                         <div class="mb-3">
                             <label for="email" class="form-label">Email</label>
                             <input type="email" class="form-control" id="email" name="email"
-                                   value="<?= e($profil['email']) ?>" required>
+                                   value="<?= e($profil['email']) ?>" maxlength="150" required>
                         </div>
 
                         <div class="mb-3">
                             <label for="no_hp" class="form-label">Nomor Telepon</label>
                             <input type="text" class="form-control" id="no_hp" name="no_hp"
-                                   value="<?= e($profil['no_hp']) ?>" placeholder="Contoh: 081234567890">
+                                   value="<?= e($profil['no_hp']) ?>" maxlength="20" inputmode="tel" placeholder="Contoh: 081234567890">
                             <div class="form-text">
                                 Digunakan sebagai data kontak pada proses pembayaran.
                             </div>
@@ -128,7 +134,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <label for="alamat" class="form-label">
                                 Alamat <span class="text-muted">(opsional)</span>
                             </label>
-                            <textarea class="form-control" id="alamat" name="alamat"
+                            <textarea class="form-control" id="alamat" name="alamat" maxlength="16000"
                                       rows="3"><?= e($profil['alamat']) ?></textarea>
                         </div>
 

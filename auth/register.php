@@ -24,8 +24,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Validasi data akun sebelum disimpan ke basis data.
     if ($data['nama'] === '' || $data['email'] === '' || $password === '') {
         $error = 'Nama, email, dan kata sandi wajib diisi.';
+    } elseif (mb_strlen($data['nama'], 'UTF-8') > 100) {
+        $error = 'Nama maksimal 100 karakter.';
+    } elseif (mb_strlen($data['email'], 'UTF-8') > 150) {
+        $error = 'Email maksimal 150 karakter.';
     } elseif (!email_valid($data['email'])) {
         $error = 'Format email tidak valid.';
+    } elseif ($data['no_hp'] !== '' && !preg_match('/^[\d\s\+\(\)\-\.]{8,20}$/', $data['no_hp'])) {
+        $error = 'Nomor HP harus berisi 8–20 karakter berupa angka atau tanda +, -, (, ), dan titik.';
     } elseif (strlen($password) < 8) {
         $error = 'Kata sandi minimal 8 karakter.';
     } elseif ($password !== $konfirmasi) {
@@ -58,19 +64,21 @@ require_once __DIR__ . '/../includes/auth_header.php';
                 <div class="mb-3">
                     <label for="nama" class="form-label">Nama Lengkap</label>
                     <input type="text" class="form-control" id="nama" name="nama"
-                           value="<?= e($data['nama']) ?>" required autofocus>
+                           value="<?= e($data['nama']) ?>" maxlength="100" required autofocus>
                 </div>
 
                 <div class="mb-3">
                     <label for="email" class="form-label">Email</label>
                     <input type="email" class="form-control" id="email" name="email"
-                           value="<?= e($data['email']) ?>" required>
+                           value="<?= e($data['email']) ?>" maxlength="150" required>
                 </div>
 
                 <div class="mb-3">
                     <label for="no_hp" class="form-label">Nomor HP <span class="text-muted">(opsional)</span></label>
                     <input type="text" class="form-control" id="no_hp" name="no_hp"
-                           value="<?= e($data['no_hp']) ?>">
+                           value="<?= e($data['no_hp']) ?>" maxlength="20" inputmode="tel"
+                           placeholder="Contoh: 081234567890">
+                    <div class="form-text">Isi nomor telepon 8–20 karakter, atau kosongkan jika tidak ada.</div>
                 </div>
 
                 <div class="mb-3">
