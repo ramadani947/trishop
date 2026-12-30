@@ -16,6 +16,7 @@ if (!isset($menuAktif)) {
 $menu = [
     'dashboard' => ['label' => 'Dashboard',                'url' => '/admin/dashboard.php'],
     'produk'    => ['label' => 'Produk',                   'url' => '/admin/produk.php'],
+    'desain'    => ['label' => 'Template Desain',          'url' => '/admin/desain.php'],
     'bahan'     => ['label' => 'Bahan',                    'url' => '/admin/bahan.php'],
     'pesanan'   => ['label' => 'Pesanan',                  'url' => '/admin/pesanan.php'],
     'laporan'   => ['label' => 'Laporan Penjualan',        'url' => '/admin/laporan.php'],

@@ -42,19 +42,6 @@ $daftarBahan = $pdo->query("SELECT id, nama_bahan, harga_bahan, gambar FROM baha
 // Pilihan template desain yang tersedia (hanya yang status aktif).
 $daftarTemplate = $pdo->query("SELECT id, nama_desain, keterangan, file_desain FROM template_desain WHERE status = 'aktif' ORDER BY id")->fetchAll();
 
-// Preview template desain per warna: mapping [template_id][warna_id] => file_preview,
-// untuk ditampilkan sebagai background panel preview desain pelanggan.
-$daftarTemplatePreview = [];
-if ($daftarWarna) {
-    $warnaIds = array_column($daftarWarna, 'id');
-    $placeholders = implode(',', array_fill(0, count($warnaIds), '?'));
-    $stmt = $pdo->prepare("SELECT tdp.warna_id, tdp.template_desain_id, tdp.file_preview FROM template_desain_preview tdp WHERE tdp.warna_id IN ($placeholders) AND tdp.status = 'aktif'");
-    $stmt->execute($warnaIds);
-    foreach ($stmt->fetchAll() as $tp) {
-        $daftarTemplatePreview[(int) $tp['template_desain_id']][(int) $tp['warna_id']] = $tp['file_preview'];
-    }
-}
-
 // Nilai form yang dipertahankan bila validasi gagal.
 $pilihan = [
     'bahan_id'     => (int) ($_POST['bahan_id'] ?? 0),
@@ -93,6 +80,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt = $pdo->prepare("SELECT id, nama_desain, keterangan, file_desain FROM template_desain WHERE id = ? AND status = 'aktif'");
         $stmt->execute([$pilihan['template_id']]);
         $templateDipilih = $stmt->fetch() ?: null;
+        if ($templateDipilih
+            && (!in_array(strtolower(pathinfo((string) $templateDipilih['file_desain'], PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp'], true)
+                || !berkas_unggahan_ada('desain', $templateDipilih['file_desain']))) {
+            $templateDipilih = null;
+        }
     }
 
     $kategoriInfoDesain = $templateDipilih ? kategori_template($templateDipilih['nama_desain']) : 'upload';
@@ -113,6 +105,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Jumlah pesanan maksimal 1000 pcs.';
     } elseif (strlen($pilihan['catatan']) > 65000) {
         $error = 'Catatan desain terlalu panjang. Maksimal sekitar 65 KB.';
+    } elseif ($pilihan['template_id'] > 0 && !$templateDipilih) {
+        $error = 'Artwork template tidak tersedia. Pilih template lain atau unggah desain sendiri.';
     } elseif ($pilihan['template_id'] <= 0 && (!isset($_FILES['file_desain']) || $_FILES['file_desain']['error'] !== UPLOAD_ERR_OK)) {
         $error = 'Pilih template desain atau unggah desain Anda sendiri.';
     }
@@ -347,22 +341,16 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($daftarTemplate as $t): ?>
                                 <?php
                                 $kategoriDesain = kategori_template($t['nama_desain']);
-                                // Thumbnail kartu: preview template untuk warna terpilih (atau warna pertama),
-                                // lalu file template umum. Preview warna lain tidak dipakai.
-                                $desainSrc = null;
-                                $previewTpl = $daftarTemplatePreview[(int) $t['id']] ?? [];
-                                $warnaKartuId = $pilihan['warna_id'] ?: (int) ($daftarWarna[0]['id'] ?? 0);
-                                $kandidat = [];
-                                if (!empty($previewTpl[$warnaKartuId])) {
-                                    $kandidat[] = $previewTpl[$warnaKartuId];
-                                }
-                                $kandidat[] = $t['file_desain'];
-                                foreach ($kandidat as $fKartu) {
-                                    if (berkas_unggahan_ada('desain', $fKartu)) {
-                                        $desainSrc = BASE_URL . '/uploads/desain/' . e($fKartu);
-                                        break;
-                                    }
-                                }
+                                // File template berisi artwork saja; pelanggan menempatkannya
+                                // sendiri di atas PNG tas kosong pada panel preview.
+                                $fileTemplateAdalahGambar = in_array(
+                                    strtolower(pathinfo((string) $t['file_desain'], PATHINFO_EXTENSION)),
+                                    ['jpg', 'jpeg', 'png', 'webp'],
+                                    true
+                                ) && berkas_unggahan_ada('desain', $t['file_desain']);
+                                $desainSrc = $fileTemplateAdalahGambar
+                                    ? BASE_URL . '/uploads/desain/' . rawurlencode($t['file_desain'])
+                                    : '';
                                 ?>
                                 <div class="col-md-4 col-sm-6">
                                     <label class="card h-100 opsi-card border">
@@ -370,9 +358,9 @@ require_once __DIR__ . '/../includes/header.php';
                                                data-template-id="<?= (int) $t['id'] ?>"
                                                data-kategori="<?= e($kategoriDesain) ?>"
                                                data-nama="<?= e($t['nama_desain']) ?>"
-                                               data-desain-src="<?= e($desainSrc ?? '') ?>"
-                                               data-preview='<?= json_encode($daftarTemplatePreview[(int) $t['id']] ?? [], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>'
-                                               <?= $pilihan['template_id'] === (int) $t['id'] ? 'checked' : '' ?>>
+                                               data-desain-src="<?= e($desainSrc) ?>"
+                                               <?= $desainSrc === '' ? 'disabled' : '' ?>
+                                               <?= $pilihan['template_id'] === (int) $t['id'] && $desainSrc !== '' ? 'checked' : '' ?>>
 
                                         <div class="card-body p-3">
                                             <div class="small fw-semibold">
@@ -385,7 +373,7 @@ require_once __DIR__ . '/../includes/header.php';
                                                 <img class="template-preview-img" data-file-desain="<?= $t['file_desain'] && berkas_unggahan_ada('desain', $t['file_desain']) ? e($t['file_desain']) : '' ?>" src="<?= $desainSrc ?? '' ?>"
                                                      alt="" style="max-width:100%;height:auto;border-radius:4px;border:1px solid #eee;<?= $desainSrc ? '' : 'display:none;' ?>">
                                                 <div class="template-no-preview small text-muted"<?= $desainSrc ? ' style="display:none;"' : '' ?>>
-                                                    Belum ada file template.
+                                                    Admin belum mengunggah artwork template ini.
                                                 </div>
                                             </div>
                                         </div>
@@ -432,8 +420,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                 <!-- Preview desain terpisah dari preview warna -->
                 <!-- Hanya ditampilkan saat pelanggan memilih "Unggah Desain Sendiri" -->
-                <div id="preview-desain-tas-wrapper" class="card mb-4"
-                     style="<?= ($pilihan['template_id'] > 0) ? 'display: none;' : '' ?>">
+                <div id="preview-desain-tas-wrapper" class="card mb-4">
                     <div class="card-header">Preview Desain pada Tas</div>
                     <div class="card-body">
                         <div id="design-stage" style="position:relative;width:min(100%, 360px);height:260px;margin-inline:auto;overflow:hidden">
@@ -447,8 +434,8 @@ require_once __DIR__ . '/../includes/header.php';
                             <input type="range" class="form-range" id="skala-desain" min="25" max="200" step="5" value="100">
                             <div class="form-text">Perbesar atau kecilkan gambar desain pada preview. Desain dapat digeser ke mana saja pada gambar tas.</div>
                         </div>
-                        <div id="status-preview-desain" class="small text-muted mt-2" aria-live="polite">Pilih file gambar untuk menampilkan desain pada tas. Setelah muncul, geser atau atur ukuran desain dengan slider.</div>
-                        <div class="small text-muted">Preview adalah simulasi. Posisi desain dibatasi pada area cetak dan disimpan sebagai instruksi pesanan.</div>
+                        <div id="status-preview-desain" class="small text-muted mt-2" aria-live="polite">Pilih artwork template atau unggah desain, lalu geser dan atur ukurannya di atas tas.</div>
+                        <div class="small text-muted">Preview adalah simulasi. Posisi dan skala desain yang dipilih disimpan sebagai instruksi pesanan.</div>
                         <input type="hidden" name="design_pos_x" id="design-pos-x" value="<?= e($_POST['design_pos_x'] ?? '') ?>">
                         <input type="hidden" name="design_pos_y" id="design-pos-y" value="<?= e($_POST['design_pos_y'] ?? '') ?>">
                         <input type="hidden" name="design_skala" id="design-skala" value="<?= e($_POST['design_skala'] ?? 1) ?>">

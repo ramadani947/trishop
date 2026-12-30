@@ -272,18 +272,6 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                         <?= e($d['nama_warna']) ?>
                                     </td></tr>
                                 <?php endif; ?>
-                                <?php if (!empty($d['gambar_template_warna'])): ?>
-                                    <tr><td class="text-muted">Template preview</td><td class="d-flex align-items-center gap-2">
-                                        <?php if (berkas_unggahan_ada('preview-png', $d['gambar_template_warna'])): ?>
-                                            <img src="<?= BASE_URL ?>/uploads/preview-png/<?= e($d['gambar_template_warna']) ?>" alt="Template preview" style="width:54px;height:44px;object-fit:contain">
-                                            <a href="<?= BASE_URL ?>/uploads/preview-png/<?= rawurlencode($d['gambar_template_warna']) ?>"
-                                               download="<?= e(basename($d['gambar_template_warna'])) ?>"
-                                               class="btn btn-sm btn-outline-secondary">
-                                                Unduh
-                                            </a>
-                                        <?php endif; ?>
-                                    </td></tr>
-                                <?php endif; ?>
                                 <?php if (!empty($d['nama_ukuran'])): ?>
                                     <tr>
                                         <td class="text-muted">Ukuran</td>
@@ -296,23 +284,27 @@ require_once __DIR__ . '/../includes/admin_header.php';
                                 <tr>
                                     <td class="text-muted">Desain</td>
                                     <td>
-                                        <?php if (berkas_unggahan_ada('custom', $d['file_custom_desain'])): ?>
-                                            <a href="<?= BASE_URL ?>/uploads/custom/<?= rawurlencode($d['file_custom_desain']) ?>"
-                                               download="<?= e(basename($d['file_custom_desain'])) ?>">Unduh gambar desain pelanggan</a>
+                                        <?php
+                                        $fileArtworkPesanan = '';
+                                        $folderArtworkPesanan = '';
+                                        if (berkas_unggahan_ada('custom', $d['file_custom_desain'])) {
+                                            $fileArtworkPesanan = $d['file_custom_desain'];
+                                            $folderArtworkPesanan = 'custom';
+                                        } elseif (!empty($d['file_desain'])
+                                            && in_array(strtolower(pathinfo($d['file_desain'], PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp'], true)
+                                            && berkas_unggahan_ada('desain', $d['file_desain'])) {
+                                            $fileArtworkPesanan = $d['file_desain'];
+                                            $folderArtworkPesanan = 'desain';
+                                        }
+                                        ?>
+                                        <?php if ($fileArtworkPesanan !== ''): ?>
+                                            <a href="<?= BASE_URL ?>/uploads/<?= e($folderArtworkPesanan) ?>/<?= rawurlencode($fileArtworkPesanan) ?>"
+                                               download="<?= e(basename($fileArtworkPesanan)) ?>">Unduh gambar desain pelanggan</a>
                                             <br>
                                             <a href="<?= BASE_URL ?>/admin/unduh_preview_custom.php?pesanan=<?= (int) $p['id'] ?>">Unduh preview desain pada tas (PNG)</a>
                                         <?php elseif ($d['nama_desain']): ?>
-                                            <!-- Nama dan berkasnya ikut dibawa ambil_rincian_pesanan().
-                                                 Ditautkan hanya bila berkasnya benar-benar ada; kalau
-                                                 tidak, namanya tetap ditampilkan agar admin masih tahu
-                                                 desain mana yang dipesan. -->
-                                            <?php if (berkas_unggahan_ada('desain', $d['file_desain'])): ?>
-                                                <a href="<?= BASE_URL ?>/uploads/desain/<?= e($d['file_desain']) ?>"
-                                                   target="_blank" rel="noopener noreferrer"><?= e($d['nama_desain']) ?></a>
-                                            <?php else: ?>
-                                                <?= e($d['nama_desain']) ?>
-                                                <span class="text-muted">(berkas desain tidak ditemukan)</span>
-                                            <?php endif; ?>
+                                            <?= e($d['nama_desain']) ?>
+                                            <span class="text-muted">(file artwork tidak ditemukan)</span>
                                         <?php elseif ($d['template_desain_id']): ?>
                                             Template desain
                                         <?php else: ?>

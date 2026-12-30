@@ -34,6 +34,7 @@
     var elSkalaView = document.getElementById('nilai-skala-desain');
     var elSkalaInput = document.getElementById('design-skala');
     var objectUrl = null;
+    var artworkSource = '';
     // Tidak ada lagi batasan area cetak: desain boleh diletakkan di mana saja
     // pada gambar tas (seluruh stage). printArea menutupi 100% stage.
     var printArea = { x: 0, y: 0, width: 100, height: 100 };
@@ -85,7 +86,8 @@
         // transparan (kosong) membiarkan desain kelihatan. Pendekatan ini cross-browser (tidak
         // mengandalkan mask-composite yang belum didukung luas) dan ukuran/posisinya mengikuti
         // overlay desain 1:1, jadi tetap selaras saat desain discale atau digeser.
-        var templateSrc = elPreviewDesign ? elPreviewDesign.src : '';
+        var warnaAktif = document.querySelector('input[name="warna_id"]:checked');
+        var templateSrc = warnaAktif ? (warnaAktif.dataset.template || '') : '';
         if (!elTemplateOverlay) {
             elTemplateOverlay = document.createElement('img');
             elTemplateOverlay.id = 'template-overlay';
@@ -124,85 +126,51 @@
     function applyColor(el) {
         if (!el || !el.checked) return;
         if (elPreviewColor && el.dataset.gambar) elPreviewColor.src = el.dataset.gambar;
-        var templateTerpilih = document.querySelector('input[name="desain_sumber"][value^="tpl-"]:checked');
-        var baseUrl = elForm.dataset.baseUrl || '';
-        if (templateTerpilih) {
-            // Template dipilih: ganti background dengan preview untuk warna baru + template ini.
-            var previews = {};
-            try {
-                previews = templateTerpilih.dataset.preview ? JSON.parse(templateTerpilih.dataset.preview) : {};
-            } catch (err) {
-                // Data preview tidak valid JSON, abaikan.
-            }
-            if (previews[el.value]) {
-                if (elPreviewDesign) elPreviewDesign.src = baseUrl + '/uploads/desain/' + previews[el.value];
-            } else {
-                if (elPreviewDesign) elPreviewDesign.src = el.dataset.template || el.dataset.gambar || '';
-            }
-        } else {
-            if (elPreviewDesign) elPreviewDesign.src = el.dataset.template || el.dataset.gambar || '';
-        }
+        if (elPreviewDesign) elPreviewDesign.src = el.dataset.template || el.dataset.gambar || '';
         if (elNamaWarna) elNamaWarna.textContent = 'Warna: ' + el.dataset.nama;
-        updateThumbnailTemplate(el.value);
         centerArtwork();
     }
 
-    // Ganti gambar pada kartu template sesuai warna tas yang dipilih.
-    function updateThumbnailTemplate(warnaId) {
-        var baseUrl = elForm.dataset.baseUrl || '';
-        document.querySelectorAll('input[name="desain_sumber"][value^="tpl-"]').forEach(function (radio) {
-            var img = radio.closest('label') && radio.closest('label').querySelector('.template-preview-img');
-            if (!img) return;
-            var previews = {};
-            try {
-                previews = radio.dataset.preview ? JSON.parse(radio.dataset.preview) : {};
-            } catch (err) {
-                return;
-            }
-            var file = previews[warnaId] || img.dataset.fileDesain || '';
-            var wrapper = img.closest('.template-preview-wrapper');
-            var kosong = wrapper && wrapper.querySelector('.template-no-preview');
-            if (file) {
-                img.src = baseUrl + '/uploads/desain/' + file;
-                img.style.display = '';
-                if (kosong) kosong.style.display = 'none';
-            } else {
-                img.removeAttribute('src');
-                img.style.display = 'none';
-                if (kosong) kosong.style.display = '';
-            }
-        });
+    function showArtwork(src) {
+        if (!elOverlay) return;
+        elOverlay.hidden = true;
+        if (!src) {
+            artworkSource = '';
+            if (elPreviewStatus) elPreviewStatus.textContent = 'Pilih desain untuk menampilkan preview di atas tas.';
+            updateOverlayPosition();
+            return;
+        }
+        artworkSource = src;
+        elOverlay.onload = function () {
+            if (artworkSource !== src) return;
+            elOverlay.hidden = false;
+            centerArtwork();
+            if (elPreviewStatus) elPreviewStatus.textContent = 'Geser desain dengan mouse atau sentuhan. Atur ukuran dengan slider.';
+        };
+        elOverlay.onerror = function () {
+            if (artworkSource !== src) return;
+            elOverlay.hidden = true;
+            if (elPreviewStatus) elPreviewStatus.textContent = 'File desain tidak dapat dibaca untuk preview.';
+            updateOverlayPosition();
+        };
+        elOverlay.src = src;
+        if (elOverlay.complete && elOverlay.naturalWidth) elOverlay.onload();
     }
 
     document.querySelectorAll('input[name="warna_id"]').forEach(function (el) {
         el.addEventListener('change', function () { applyColor(el); });
     });
 
-    // Saat template desain dipilih, ganti background preview desain dengan
-    // preview yang sesuai untuk warna + template tersebut (jika ada).
-    document.querySelectorAll('input[name="desain_sumber"][value^="tpl-"]')
-        .forEach(function (el) {
-            el.addEventListener('change', function () {
-                if (!el.checked) return;
-                var warnaTerpilih = document.querySelector('input[name="warna_id"]:checked');
-                var previews = {};
-                try {
-                    previews = el.dataset.preview ? JSON.parse(el.dataset.preview) : {};
-                } catch (err) {
-                    // Data preview tidak valid JSON, abaikan.
-                }
-                var warnaId = warnaTerpilih ? warnaTerpilih.value : null;
-                var baseUrl = elForm.dataset.baseUrl || '';
-                var previewSrc = '';
-                if (warnaId && previews[warnaId]) {
-                    previewSrc = baseUrl + '/uploads/desain/' + previews[warnaId];
-                } else if (warnaTerpilih) {
-                    previewSrc = warnaTerpilih.dataset.template || warnaTerpilih.dataset.gambar || '';
-                }
-                if (elPreviewDesign) elPreviewDesign.src = previewSrc;
-                centerArtwork();
-            });
+    document.querySelectorAll('input[name="desain_sumber"]').forEach(function (el) {
+        el.addEventListener('change', function () {
+            if (!el.checked) return;
+            if (el.value.indexOf('tpl-') === 0) {
+                showArtwork(el.dataset.desainSrc || '');
+            } else {
+                showArtwork('');
+            }
         });
+    });
 
     if (elPreviewDesign) elPreviewDesign.addEventListener('load', updateOverlayPosition);
     if (elStage && window.ResizeObserver) new ResizeObserver(updateOverlayPosition).observe(elStage);
@@ -228,16 +196,7 @@
             }
 
             objectUrl = URL.createObjectURL(file);
-            elOverlay.onload = function () {
-                elOverlay.hidden = false;
-                centerArtwork();
-                if (elPreviewStatus) elPreviewStatus.textContent = 'Geser desain dengan mouse atau sentuhan. Gunakan tombol panah saat desain dipilih.';
-            };
-            elOverlay.onerror = function () {
-                elOverlay.hidden = true;
-                if (elPreviewStatus) elPreviewStatus.textContent = 'File gambar tidak dapat dibaca untuk preview.';
-            };
-            elOverlay.src = objectUrl;
+            showArtwork(objectUrl);
         });
         window.addEventListener('beforeunload', function () {
             if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -346,26 +305,18 @@
         var fileInput = document.getElementById('file_desain');
         var previewWrapper = document.getElementById('preview-desain-tas-wrapper');
         if (!upload || !wrapper || !fileInput) return;
+        var selected = document.querySelector('input[name="desain_sumber"]:checked');
         if (upload.checked) {
             wrapper.style.display = '';
             fileInput.required = true;
             if (previewWrapper) previewWrapper.style.display = '';
-            // Beralih ke unggahan desain sendiri: kembalikan latar belakang tas
-            // ke pratinjau tas polos untuk warna yang dipilih, sehingga desain
-            // yang diunggah muncul di atas tas polos (bukan di atas pratinjau
-            // template yang dipilih sebelumnya).
-            var warnaTerpilih = document.querySelector('input[name="warna_id"]:checked');
-            if (elPreviewDesign && warnaTerpilih) {
-                // Gunakan PNG tas polos sebagai dasar preview unggahan. Gambar
-                // preview warna (JPG) hanya untuk kartu warna dan tidak punya
-                // transparansi yang dibutuhkan pada tahap ini.
-                elPreviewDesign.src = warnaTerpilih.dataset.template || warnaTerpilih.dataset.gambar || '';
-            }
+            if (!fileInput.files || !fileInput.files.length) showArtwork('');
         } else {
             wrapper.style.display = 'none';
             fileInput.required = false;
             fileInput.value = '';
-            if (previewWrapper) previewWrapper.style.display = 'none';
+            if (previewWrapper) previewWrapper.style.display = '';
+            showArtwork(selected ? (selected.dataset.desainSrc || '') : '');
         }
 
         var selected = document.querySelector('input[name="desain_sumber"]:checked');

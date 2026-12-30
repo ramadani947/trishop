@@ -11,18 +11,38 @@ if ($pesananId < 1) {
 
 $stmt = $pdo->prepare(
     "SELECT dc.*, p.gambar AS gambar_produk,
-            pw.gambar_template_preview AS template_overlay
+            pw.gambar_template_preview AS template_overlay,
+            td.file_desain AS template_artwork
      FROM detail_custom dc
      LEFT JOIN produk p ON p.id = dc.produk_id
      LEFT JOIN produk_warna pw ON pw.id = dc.warna_id
+     LEFT JOIN template_desain td ON td.id = dc.template_desain_id
      WHERE dc.pesanan_id = ? LIMIT 1"
 );
 $stmt->execute([$pesananId]);
 $detail = $stmt->fetch();
 
-if (!$detail || empty($detail['file_custom_desain'])) {
+if (!$detail) {
     http_response_code(404);
-    exit('Desain unggahan tidak ditemukan.');
+    exit('Detail pesanan tidak ditemukan.');
+}
+
+$folderDesain = '';
+$namaDesain = '';
+if (!empty($detail['file_custom_desain'])
+    && berkas_unggahan_ada('custom', $detail['file_custom_desain'])) {
+    $folderDesain = 'custom';
+    $namaDesain = $detail['file_custom_desain'];
+} elseif (!empty($detail['template_artwork'])
+    && in_array(strtolower(pathinfo($detail['template_artwork'], PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp'], true)
+    && berkas_unggahan_ada('desain', $detail['template_artwork'])) {
+    $folderDesain = 'desain';
+    $namaDesain = $detail['template_artwork'];
+}
+
+if ($namaDesain === '') {
+    http_response_code(404);
+    exit('File desain pesanan tidak ditemukan.');
 }
 
 function muat_gambar_custom($subfolder, $nama)
@@ -63,7 +83,7 @@ if (!$base) {
 if (!$base) {
     $base = muat_gambar_custom('produk', $detail['gambar_produk'] ?? null);
 }
-$desain = muat_gambar_custom('custom', $detail['file_custom_desain']);
+$desain = muat_gambar_custom($folderDesain, $namaDesain);
 
 if (!$base || !$desain) {
     if ($base) imagedestroy($base);

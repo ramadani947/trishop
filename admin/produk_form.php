@@ -12,12 +12,6 @@ $id      = (int) ($_GET['id'] ?? 0);
 $isEdit  = $id > 0;
 $error   = '';
 
-// Daftar template desain aktif untuk preview per warna.
-$daftarTemplate = [];
-if ($isEdit) {
-    $daftarTemplate = $pdo->query("SELECT * FROM template_desain WHERE status = 'aktif' ORDER BY id")->fetchAll();
-}
-
 $data = [
     'nama_produk' => '',
     'deskripsi'   => '',
@@ -48,8 +42,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
     }
 
     $warnaId = (int) ($_POST['warna_id'] ?? 0);
-    $previewsInput = $_FILES['template_preview'] ?? [];
-    $hapusPreviews = $_POST['hapus_template_preview'] ?? [];
 
     $stmt = $pdo->prepare('SELECT * FROM produk_warna WHERE id = ? AND produk_id = ?');
     $stmt->execute([$warnaId, $id]);
@@ -113,22 +105,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
         $error = 'Nama warna maksimal 50 karakter.';
     }
 
-    // Semua gambar wajib terisi sebelum warna disimpan: gambar preview, PNG template tas kosong,
-    // dan preview untuk setiap template desain. Gambar dianggap terisi bila ada unggahan baru,
-    // atau sudah tersimpan dan tidak sedang dicentang hapus. Diperiksa sebelum berkas apa pun
-    // diunggah, supaya kegagalan validasi tidak meninggalkan berkas yatim di server.
-    $adaiKiriman = function ($berkas, $indeks = null) {
-        $kode = $indeks === null ? ($berkas['error'] ?? UPLOAD_ERR_NO_FILE) : ($berkas['error'][$indeks] ?? UPLOAD_ERR_NO_FILE);
-        return $kode !== UPLOAD_ERR_NO_FILE;
+    // Setiap warna membutuhkan gambar preview dan PNG tas kosong. Artwork template
+    // diunggah sekali melalui halaman Template Desain, bukan diulang per warna.
+    $adaiKiriman = function ($berkas) {
+        return ($berkas['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
     };
-    $previewTersimpan = [];
-    if ($warnaLama) {
-        $stmt = $pdo->prepare('SELECT template_desain_id FROM template_desain_preview WHERE warna_id = ?');
-        $stmt->execute([$warnaId]);
-        foreach ($stmt->fetchAll() as $baris) {
-            $previewTersimpan[(int) $baris['template_desain_id']] = true;
-        }
-    }
 
     $belumDiisi = [];
     if (!$adaiKiriman($_FILES['gambar_preview'] ?? null)
@@ -139,15 +120,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
         && !($warnaLama && !empty($warnaLama['gambar_template_preview']) && empty($_POST['hapus_template_png']))) {
         $belumDiisi[] = 'PNG template tas kosong';
     }
-    foreach ($daftarTemplate as $tpl) {
-        $tplId = (int) $tpl['id'];
-        if (!$adaiKiriman($previewsInput, $tplId)
-            && !(!empty($previewTersimpan[$tplId]) && empty($hapusPreviews[$tplId]))) {
-            $belumDiisi[] = 'Preview ' . $tpl['nama_desain'];
-        }
-    }
     $galatWajib = $belumDiisi
-        ? 'Semua gambar wajib diisi sebelum warna disimpan. Belum diisi: ' . implode(', ', $belumDiisi) . '.'
+        ? 'Gambar warna dan PNG tas kosong wajib diisi. Belum diisi: ' . implode(', ', $belumDiisi) . '.'
         : '';
 
     $fileLama = $warnaLama['gambar_preview'] ?? null;
@@ -218,59 +192,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($_POST['aksi'] ?? '', ['wa
             $pdo->prepare('INSERT INTO produk_warna (produk_id, nama_warna, kode_warna, stok, gambar_preview, gambar_template_preview, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
                 ->execute([$id, $namaWarna, $kodeWarna, $stokWarna, $gambarPreview, $gambarTemplate, $statusWarna]);
             $warnaIdSimpan = (int) $pdo->lastInsertId();
-        }
-
-        // --- Simpan preview template desain per warna ---
-        $stmt = $pdo->prepare("SELECT * FROM template_desain_preview WHERE warna_id = ?");
-        $stmt->execute([$warnaIdSimpan]);
-        $previewAda = [];
-        foreach ($stmt->fetchAll() as $baris) {
-            $previewAda[(int) $baris['template_desain_id']] = $baris;
-        }
-
-        foreach ($daftarTemplate as $tpl) {
-            $tplId = (int) $tpl['id'];
-
-            $fileInput = null;
-            if (!empty($previewsInput['name'][$tplId]) && ($previewsInput['error'][$tplId] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-                $fileInput = [
-                    'name'     => $previewsInput['name'][$tplId],
-                    'type'     => $previewsInput['type'][$tplId] ?? '',
-                    'tmp_name' => $previewsInput['tmp_name'][$tplId] ?? '',
-                    'error'    => $previewsInput['error'][$tplId] ?? UPLOAD_ERR_NO_FILE,
-                    'size'     => $previewsInput['size'][$tplId] ?? 0,
-                ];
-            }
-
-            $hapus = !empty($hapusPreviews[$tplId]);
-
-            $existing = $previewAda[$tplId] ?? false;
-
-            if ($hapus && $existing) {
-                hapus_file('desain', $existing['file_preview']);
-                $pdo->prepare("DELETE FROM template_desain_preview WHERE template_desain_id = ? AND warna_id = ?")
-                    ->execute([$tplId, $warnaIdSimpan]);
-            } elseif ($fileInput && $fileInput['error'] === UPLOAD_ERR_OK) {
-                $fileBaru = upload_file($fileInput, 'desain', 2097152, 'preview-desain-' . $tpl['nama_desain'] . '-' . $namaWarna . '-' . $data['nama_produk']);
-                if ($fileBaru === false) {
-                    $error = 'Preview template desain ' . $tpl['nama_desain'] . ' gagal diunggah. Gunakan JPG, PNG, atau WEBP maksimal 2 MB.';
-                } else {
-                    if ($existing) {
-                        if ($existing['file_preview'] && berkas_unggahan_ada('desain', $existing['file_preview'])) {
-                            hapus_file('desain', $existing['file_preview']);
-                        }
-                        $pdo->prepare("UPDATE template_desain_preview SET file_preview = ?, status = 'aktif' WHERE template_desain_id = ? AND warna_id = ?")
-                            ->execute([$fileBaru, $tplId, $warnaIdSimpan]);
-                    } else {
-                        $pdo->prepare("INSERT INTO template_desain_preview (template_desain_id, warna_id, file_preview, status) VALUES (?, ?, ?, 'aktif')")
-                            ->execute([$tplId, $warnaIdSimpan, $fileBaru]);
-                    }
-                }
-            }
-
-            if ($error !== '') {
-                break;
-            }
         }
 
         if ($error === '') {
@@ -360,15 +281,6 @@ $warnaEditId = (int) ($_GET['edit_warna'] ?? 0);
 $stmtWarnaEdit = $pdo->prepare('SELECT * FROM produk_warna WHERE id = ? AND produk_id = ?');
 $stmtWarnaEdit->execute([$warnaEditId, $id]);
 $warnaEdit = $warnaEditId ? ($stmtWarnaEdit->fetch() ?: null) : null;
-
-$previewTemplate = [];
-if ($warnaEdit) {
-    $stmt = $pdo->prepare('SELECT * FROM template_desain_preview WHERE warna_id = ?');
-    $stmt->execute([(int) $warnaEdit['id']]);
-    foreach ($stmt->fetchAll() as $baris) {
-        $previewTemplate[(int) $baris['template_desain_id']] = $baris;
-    }
-}
 
 $daftarWarna = [];
 if ($isEdit) {
@@ -534,32 +446,6 @@ require_once __DIR__ . '/../includes/admin_header.php';
 
             <hr class="my-4">
 
-            <!-- Langkah 3: preview per template desain -->
-            <div class="small text-uppercase text-muted fw-semibold mb-1" style="letter-spacing:.04em">3. Preview template desain</div>
-            <p class="form-text mt-0 mb-3">Wajib diisi untuk setiap template (mis. Desain Wisuda). Tampil ke pelanggan saat memilih template tersebut.</p>
-
-            <div class="row g-3">
-                <?php foreach ($daftarTemplate as $tpl): ?>
-                    <?php
-                    $tplPrev = $previewTemplate[(int) $tpl['id']] ?? null;
-                    $adaTpl  = $tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview']);
-                    ?>
-                    <div class="col-sm-6 col-lg-3">
-                        <div class="border rounded-3 p-3 h-100">
-                            <label class="form-label small fw-semibold d-block mb-2" for="tpl_<?= (int) $tpl['id'] ?>"><?= e($tpl['nama_desain']) ?> <?= $adaTpl ? '' : '<span class="text-danger">*</span>' ?></label>
-                            <?= kotak_gambar($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview']) ? BASE_URL . '/uploads/desain/' . $tplPrev['file_preview'] : null, 90) ?>
-                            <input type="file" class="form-control form-control-sm" id="tpl_<?= (int) $tpl['id'] ?>" name="template_preview[<?= (int) $tpl['id'] ?>]" accept="image/jpeg,image/png,image/webp" <?= $adaTpl ? '' : 'required' ?>>
-                            <?php if ($tplPrev && berkas_unggahan_ada('desain', $tplPrev['file_preview'])): ?>
-                                <div class="form-check mt-2">
-                                    <input class="form-check-input" type="checkbox" id="hapus_tpl_<?= (int) $tpl['id'] ?>" name="hapus_template_preview[<?= (int) $tpl['id'] ?>]" value="1">
-                                    <label class="form-check-label small" for="hapus_tpl_<?= (int) $tpl['id'] ?>">Hapus preview</label>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-
             <!-- Satu tombol simpan di akhir, supaya jelas ketiga langkah di atas tersimpan bersamaan. -->
             <div class="d-flex justify-content-end align-items-center gap-2 mt-4">
                 <?php if ($warnaEdit): ?><a class="btn btn-link" href="<?= BASE_URL ?>/admin/produk_form.php?id=<?= $id ?>#form-warna">Batal</a><?php endif; ?>
@@ -569,7 +455,6 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <?php if ($daftarWarna): ?>
             <div class="fw-semibold mb-2 mt-2">Daftar warna</div>
             <?php
-            $daftarTemplatePreview = [];
             $warnaPernahDipesan = [];
             $warnaIds = array_column($daftarWarna, 'id');
             $placeholders = implode(',', array_fill(0, count($warnaIds), '?'));
@@ -581,31 +466,11 @@ require_once __DIR__ . '/../includes/admin_header.php';
             foreach ($stmtRiwayatWarna->fetchAll(PDO::FETCH_COLUMN) as $warnaPernah) {
                 $warnaPernahDipesan[(int) $warnaPernah] = true;
             }
-            $stmt = $pdo->prepare("SELECT tdp.*, td.nama_desain FROM template_desain_preview tdp JOIN template_desain td ON td.id = tdp.template_desain_id WHERE tdp.warna_id IN ($placeholders) AND tdp.status = 'aktif'");
-            $stmt->execute($warnaIds);
-            foreach ($stmt->fetchAll() as $tp) {
-                $daftarTemplatePreview[(int) $tp['warna_id']][] = $tp;
-            }
             ?>
-            <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Preview</th><th>Template PNG</th><th>Preview Template Desain</th><th>Warna</th><th class="text-center">Stok</th><th class="text-center">Status</th><th class="text-end">Aksi</th></tr></thead><tbody>
+            <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Preview</th><th>PNG Tas Kosong</th><th>Warna</th><th class="text-center">Stok</th><th class="text-center">Status</th><th class="text-end">Aksi</th></tr></thead><tbody>
             <?php foreach ($daftarWarna as $w): ?><tr>
                 <td><?php if (berkas_unggahan_ada('preview', $w['gambar_preview'])): ?><img src="<?= BASE_URL ?>/uploads/preview/<?= e($w['gambar_preview']) ?>" alt="Preview <?= e($w['nama_warna']) ?>" style="width:64px;height:54px;object-fit:contain"><?php endif; ?></td>
                 <td><?php if (berkas_unggahan_ada('preview-png', $w['gambar_template_preview'])): ?><img src="<?= BASE_URL ?>/uploads/preview-png/<?= e($w['gambar_template_preview']) ?>" alt="Template <?= e($w['nama_warna']) ?>" style="width:64px;height:54px;object-fit:contain"><?php else: ?><span class="text-muted small">—</span><?php endif; ?></td>
-                <td>
-                    <?php $previews = $daftarTemplatePreview[(int) $w['id']] ?? []; ?>
-                    <?php if ($previews): ?>
-                        <?php foreach ($previews as $tp): ?>
-                            <div class="mb-1 d-flex align-items-center gap-1">
-                                <?php if (berkas_unggahan_ada('desain', $tp['file_preview'])): ?>
-                                    <img src="<?= BASE_URL ?>/uploads/desain/<?= e($tp['file_preview']) ?>" alt="Preview" style="width:40px;height:40px;object-fit:contain" class="border rounded">
-                                <?php else: ?>
-                                    <span class="text-muted small">—</span>
-                                <?php endif; ?>
-                                <span class="small text-muted truncate" style="max-width:120px;" title="<?= e($tp['nama_desain']) ?>"><?= e($tp['nama_desain']) ?></span>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php else: ?><span class="text-muted small">—</span><?php endif; ?>
-                </td>
                 <td><span style="display:inline-block;width:16px;height:16px;border-radius:50%;vertical-align:middle;background:<?= e($w['kode_warna']) ?>"></span> <?= e($w['nama_warna']) ?></td>
                 <td class="text-center"><?= (int) $w['stok'] ?></td>
                 <td><?= e(ucfirst($w['status'])) ?></td>
