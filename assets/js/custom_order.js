@@ -21,7 +21,10 @@
     var elQtyView = document.getElementById('r-qty');
     var elTotal   = document.getElementById('r-total');
     var elPreviewColor = document.getElementById('preview-tas');
+    var elPreviewColorPlaceholder = document.getElementById('preview-tas-placeholder');
     var elPreviewDesign = document.getElementById('preview-tas-desain');
+    var elPreviewDesignPlaceholder = document.getElementById('preview-tas-desain-placeholder');
+    var elMockupStage = document.getElementById('mockup-stage-warna');
     var elNamaWarna = document.getElementById('nama-warna-preview');
     var elStage = document.getElementById('design-stage');
     var elOverlay = document.getElementById('preview-desain');
@@ -44,6 +47,15 @@
     var SKALA_MAX = 2.00;
     var artPosition = { x: 0, y: 0 };
     var dragging = null;
+    var indeksWarnaSebelumnya = -1;
+
+    function animasikanPreviewWarna(arah) {
+        var elemen = elPreviewColor || elPreviewColorPlaceholder;
+        if (!elemen || !arah) return;
+        elemen.classList.remove('preview-slide-masuk-kiri', 'preview-slide-masuk-kanan');
+        void elemen.offsetWidth;
+        elemen.classList.add(arah < 0 ? 'preview-slide-masuk-kiri' : 'preview-slide-masuk-kanan');
+    }
 
     function imageGeometry() {
         if (!elPreviewDesign || !elStage) return null;
@@ -123,17 +135,92 @@
         updateOverlayPosition();
     }
 
+    function setPreviewImage(stage, currentImage, placeholder, imageId, src, alt, placeholderText) {
+        if (!stage) return { image: currentImage, placeholder: placeholder };
+
+        if (!src) {
+            if (currentImage) {
+                currentImage.remove();
+                currentImage = null;
+            }
+            if (!placeholder) {
+                placeholder = document.createElement('span');
+                placeholder.id = imageId + '-placeholder';
+                placeholder.className = 'preview-warna-placeholder';
+                stage.appendChild(placeholder);
+            }
+            placeholder.textContent = placeholderText;
+            return { image: currentImage, placeholder: placeholder };
+        }
+
+        if (placeholder) {
+            placeholder.remove();
+            placeholder = null;
+        }
+        if (!currentImage) {
+            currentImage = document.createElement('img');
+            currentImage.id = imageId;
+            currentImage.alt = alt;
+            currentImage.style.position = 'absolute';
+            currentImage.style.inset = '0';
+            currentImage.style.width = '100%';
+            currentImage.style.height = '100%';
+            currentImage.style.objectFit = 'contain';
+            if (imageId === 'preview-tas-desain') {
+                currentImage.addEventListener('load', updateOverlayPosition);
+            }
+            stage.appendChild(currentImage);
+        }
+        currentImage.src = src;
+        currentImage.alt = alt;
+        return { image: currentImage, placeholder: placeholder };
+    }
+
     function applyColor(el) {
         if (!el || !el.checked) return;
-        if (elPreviewColor && el.dataset.gambar) elPreviewColor.src = el.dataset.gambar;
-        if (elPreviewDesign) elPreviewDesign.src = el.dataset.template || el.dataset.gambar || '';
-        if (elNamaWarna) elNamaWarna.textContent = 'Warna: ' + el.dataset.nama;
+        var radiosWarna = document.querySelectorAll('input[name="warna_id"]');
+        var indeksWarna = Array.prototype.indexOf.call(radiosWarna, el);
+        var arahGeser = indeksWarnaSebelumnya < 0 ? 0 : (indeksWarna > indeksWarnaSebelumnya ? 1 : -1);
+        indeksWarnaSebelumnya = indeksWarna;
+        var warnaNama = el.dataset.nama || 'yang dipilih';
+        var previewWarna = setPreviewImage(
+            elMockupStage,
+            elPreviewColor,
+            elPreviewColorPlaceholder,
+            'preview-tas',
+            el.dataset.gambar || '',
+            'Preview ' + warnaNama,
+            el.dataset.gambar ? 'Memuat preview warna ' + warnaNama + '…' : 'Preview warna ' + warnaNama + ' belum tersedia.'
+        );
+        elPreviewColor = previewWarna.image;
+        elPreviewColorPlaceholder = previewWarna.placeholder;
+        animasikanPreviewWarna(arahGeser);
+
+        var previewDesain = setPreviewImage(
+            elStage,
+            elPreviewDesign,
+            elPreviewDesignPlaceholder,
+            'preview-tas-desain',
+            el.dataset.template || el.dataset.gambar || '',
+            'Tas ' + warnaNama + ' untuk preview desain',
+            'Preview desain warna ' + warnaNama + ' belum tersedia.'
+        );
+        elPreviewDesign = previewDesain.image;
+        elPreviewDesignPlaceholder = previewDesain.placeholder;
+
+        if (elNamaWarna) elNamaWarna.textContent = 'Warna: ' + warnaNama;
         centerArtwork();
+        if (artworkSource) showArtwork(artworkSource);
     }
 
     function showArtwork(src) {
         if (!elOverlay) return;
         elOverlay.hidden = true;
+        if (src && !elPreviewDesign) {
+            artworkSource = src;
+            if (elPreviewStatus) elPreviewStatus.textContent = 'Pilih warna terlebih dahulu untuk melihat desain di atas tas.';
+            return;
+        }
         if (!src) {
             artworkSource = '';
             if (elPreviewStatus) elPreviewStatus.textContent = 'Pilih desain untuk menampilkan preview di atas tas.';
@@ -159,6 +246,18 @@
 
     document.querySelectorAll('input[name="warna_id"]').forEach(function (el) {
         el.addEventListener('change', function () { applyColor(el); });
+    });
+
+    document.querySelectorAll('[data-geser-warna]').forEach(function (tombol) {
+        tombol.addEventListener('click', function () {
+            var radiosWarna = document.querySelectorAll('input[name="warna_id"]');
+            if (!radiosWarna.length) return;
+            var indeksAktif = Array.prototype.findIndex.call(radiosWarna, function (radio) { return radio.checked; });
+            var langkah = parseInt(tombol.dataset.geserWarna, 10) || 1;
+            var indeksBerikut = (indeksAktif + langkah + radiosWarna.length) % radiosWarna.length;
+            radiosWarna[indeksBerikut].checked = true;
+            radiosWarna[indeksBerikut].dispatchEvent(new Event('change', { bubbles: true }));
+        });
     });
 
     document.querySelectorAll('input[name="desain_sumber"]').forEach(function (el) {

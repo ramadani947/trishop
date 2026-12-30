@@ -10,17 +10,31 @@
  */
 
 $tautanProduk = BASE_URL . '/pelanggan/detail_produk.php?id=' . (int) $p['id'];
+$daftarGambarKartu = $galeriGambar ?? [];
+if (!$daftarGambarKartu && !empty($p['gambar'])) {
+    $daftarGambarKartu[] = BASE_URL . '/uploads/produk/' . rawurlencode($p['gambar']);
+}
 ?>
 <div class="kartu-produk h-100 d-flex flex-column">
 
-    <a href="<?= $tautanProduk ?>" class="bingkai-gambar d-block">
-        <?php if ($p['gambar']): ?>
-            <img src="<?= BASE_URL ?>/uploads/produk/<?= e($p['gambar']) ?>"
-                 alt="<?= e($p['nama_produk']) ?>" loading="lazy">
-        <?php else: ?>
-            <span class="tanpa-gambar">Tanpa gambar</span>
+    <div class="bingkai-gambar bingkai-gambar-kartu">
+        <a href="<?= $tautanProduk ?>" class="bingkai-gambar-tautan d-block">
+            <?php if ($daftarGambarKartu): ?>
+                <img src="<?= e($daftarGambarKartu[0]) ?>"
+                     alt="<?= e($p['nama_produk']) ?>"
+                     <?= count($daftarGambarKartu) > 1 ? 'data-gambar-kartu="' . e(json_encode($daftarGambarKartu, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '"' : '' ?>
+                     loading="lazy">
+            <?php else: ?>
+                <span class="tanpa-gambar">Tanpa gambar</span>
+            <?php endif; ?>
+        </a>
+        <?php if (count($daftarGambarKartu) > 1): ?>
+            <button type="button" class="tombol-geser-preview tombol-geser-preview-kiri" data-arah-preview="-1"
+                    aria-label="Gambar sebelumnya untuk <?= e($p['nama_produk']) ?>" title="Gambar sebelumnya">‹</button>
+            <button type="button" class="tombol-geser-preview tombol-geser-preview-kanan" data-arah-preview="1"
+                    aria-label="Gambar berikutnya untuk <?= e($p['nama_produk']) ?>" title="Gambar berikutnya">›</button>
         <?php endif; ?>
-    </a>
+    </div>
 
     <a href="<?= $tautanProduk ?>" class="nama-produk"><?= e($p['nama_produk']) ?></a>
 

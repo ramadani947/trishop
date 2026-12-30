@@ -43,6 +43,22 @@ if ($cari !== '') {
 
 $daftarProduk = $stmt->fetchAll();
 
+// Ambil semua variasi warna satu kali agar daftar admin dapat menampilkan
+// preview setiap warna tanpa menjalankan query berulang untuk tiap produk.
+$previewWarnaProduk = [];
+if ($daftarProduk) {
+    $idProduk = array_map(static fn($produk) => (int) $produk['id'], $daftarProduk);
+    $placeholder = implode(',', array_fill(0, count($idProduk), '?'));
+    $stmtWarna = $pdo->prepare(
+        "SELECT produk_id, nama_warna, kode_warna, gambar_preview
+         FROM produk_warna WHERE produk_id IN ($placeholder) ORDER BY produk_id, id"
+    );
+    $stmtWarna->execute($idProduk);
+    foreach ($stmtWarna->fetchAll() as $warna) {
+        $previewWarnaProduk[(int) $warna['produk_id']][] = $warna;
+    }
+}
+
 // ID produk yang pernah dipesan: tidak boleh dihapus, hanya dinonaktifkan.
 $produkPernahDipesan = array_flip(
     $pdo->query("SELECT DISTINCT produk_id FROM detail_pesanan WHERE produk_id IS NOT NULL")
@@ -78,7 +94,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
         <table class="table table-hover align-middle mb-0">
             <thead class="table-light">
                 <tr>
-                    <th style="width: 80px;">Gambar</th>
+                    <th style="min-width: 190px;">Preview Warna</th>
                     <th>Nama Produk</th>
                     <th class="text-end">Harga</th>
                     <th class="text-center">Status</th>
@@ -95,7 +111,26 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <?php else: ?>
                 <?php foreach ($daftarProduk as $p): ?>
                     <tr>
-                        <td><?= thumb_berkas('produk', $p['gambar'], 56) ?></td>
+                        <td>
+                            <?php if (!empty($previewWarnaProduk[(int) $p['id']])): ?>
+                                <div class="admin-preview-warna-list">
+                                    <?php foreach ($previewWarnaProduk[(int) $p['id']] as $warna): ?>
+                                        <div class="admin-preview-warna-item" title="<?= e($warna['nama_warna']) ?>">
+                                            <?php if (berkas_unggahan_ada('preview', $warna['gambar_preview'])): ?>
+                                                <img src="<?= BASE_URL ?>/uploads/preview/<?= rawurlencode($warna['gambar_preview']) ?>"
+                                                     alt="Preview warna <?= e($warna['nama_warna']) ?> untuk <?= e($p['nama_produk']) ?>"
+                                                     loading="lazy">
+                                            <?php else: ?>
+                                                <span class="admin-preview-warna-kosong" style="--warna-produk:<?= e($warna['kode_warna'] ?: '#e5e7eb') ?>"></span>
+                                            <?php endif; ?>
+                                            <span><?= e($warna['nama_warna']) ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php else: ?>
+                                <div class="small text-muted">Belum ada warna</div>
+                            <?php endif; ?>
+                        </td>
 
                         <td>
                             <div><?= e($p['nama_produk']) ?></div>

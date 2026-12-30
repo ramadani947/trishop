@@ -611,7 +611,94 @@ button:focus-visible,
     transition: transform .7s cubic-bezier(.2,.7,.3,1);
 }
 
-.kartu-produk:hover .bingkai-gambar img {
+/* Preview katalog menampilkan unggahan per warna secara utuh, tanpa terpotong. */
+.bingkai-gambar-kartu {
+    isolation: isolate;
+}
+
+.bingkai-gambar-tautan {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+.bingkai-gambar-kartu img {
+    object-fit: contain;
+    transition: opacity .32s ease, transform .32s cubic-bezier(.22,.68,0,1.1);
+    will-change: opacity, transform;
+}
+
+.bingkai-gambar-kartu img.is-slide-out-left {
+    opacity: 0;
+    transform: translateX(-24px);
+}
+
+.bingkai-gambar-kartu img.is-slide-out-right {
+    opacity: 0;
+    transform: translateX(24px);
+}
+
+.bingkai-gambar-kartu img.is-slide-in-left,
+.bingkai-gambar-kartu img.is-slide-in-right {
+    opacity: 0;
+    transition: none;
+}
+
+.bingkai-gambar-kartu img.is-slide-in-left {
+    transform: translateX(-24px);
+}
+
+.bingkai-gambar-kartu img.is-slide-in-right {
+    transform: translateX(24px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bingkai-gambar-kartu img {
+        transition: none;
+    }
+}
+
+.tombol-geser-preview {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    place-items: center;
+    transform: translateY(-50%);
+    border: 1px solid rgba(255, 255, 255, .82);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .9);
+    color: var(--tss-terracotta-tua);
+    box-shadow: 0 2px 8px rgba(30, 45, 48, .16);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+.tombol-geser-preview:hover {
+    transform: translateY(-50%) scale(1.06);
+    background: #fff;
+    box-shadow: 0 3px 10px rgba(30, 45, 48, .22);
+}
+
+.tombol-geser-preview:focus-visible {
+    outline: 2px solid var(--tss-terracotta-tua);
+    outline-offset: 2px;
+}
+
+.tombol-geser-preview-kiri {
+    left: 8px;
+}
+
+.tombol-geser-preview-kanan {
+    right: 8px;
+}
+
+.kartu-produk:hover .bingkai-gambar img:not(.is-slide-out-left):not(.is-slide-out-right):not(.is-slide-in-left):not(.is-slide-in-right) {
     transform: scale(1.07);
 }
 
@@ -916,6 +1003,40 @@ textarea.form-control {
     justify-content: flex-end;
 }
 
+.admin-preview-warna-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .45rem;
+    max-width: 360px;
+}
+
+.admin-preview-warna-item {
+    display: grid;
+    justify-items: center;
+    gap: .2rem;
+    width: 54px;
+    color: var(--tss-abu);
+    font-size: .65rem;
+    line-height: 1.15;
+    text-align: center;
+}
+
+.admin-preview-warna-item img,
+.admin-preview-warna-kosong {
+    display: block;
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--garis);
+    border-radius: var(--tss-radius-xs);
+    background: var(--tss-cream);
+    object-fit: contain;
+}
+
+.admin-preview-warna-kosong {
+    background: linear-gradient(135deg, var(--warna-produk) 0 48%, var(--tss-cream) 49% 100%);
+}
+
 /* ---- Lencana status ---- */
 
 .badge {
@@ -1069,8 +1190,77 @@ textarea.form-control {
     align-items: center;
     justify-content: center;
     height: 100%;
+    padding: 1rem;
     color: var(--tss-abu);
     font-size: .88rem;
+    text-align: center;
+}
+
+.preview-warna-placeholder {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    border-radius: inherit;
+    background: var(--tss-cream);
+    color: var(--tss-abu);
+    font-size: .9rem;
+    text-align: center;
+}
+
+.preview-warna-nav {
+    position: absolute;
+    z-index: 5;
+    top: 50%;
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    place-items: center;
+    padding: 0 0 .12rem;
+    transform: translateY(-50%);
+    border: 1px solid rgba(var(--tss-navy-tua-rgb), .14);
+    border-radius: 50%;
+    background: rgba(var(--tss-cream-rgb), .92);
+    box-shadow: 0 4px 14px rgba(var(--tss-navy-tua-rgb), .15);
+    color: var(--tss-navy-tua);
+    font-size: 1.8rem;
+    line-height: 1;
+    transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+}
+
+.preview-warna-nav:hover,
+.preview-warna-nav:focus-visible {
+    background: var(--utama);
+    color: var(--tss-surface);
+    box-shadow: 0 6px 18px rgba(var(--tss-navy-tua-rgb), .22);
+}
+
+.preview-warna-nav:focus-visible {
+    outline: 3px solid var(--utama);
+    outline-offset: 3px;
+}
+
+.preview-warna-nav-kiri { left: .75rem; }
+.preview-warna-nav-kanan { right: .75rem; }
+
+.preview-slide-masuk-kiri { animation: preview-slide-kiri .28s ease-out both; }
+.preview-slide-masuk-kanan { animation: preview-slide-kanan .28s ease-out both; }
+
+@keyframes preview-slide-kiri {
+    from { opacity: .45; transform: translateX(-22px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes preview-slide-kanan {
+    from { opacity: .45; transform: translateX(22px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .preview-warna-nav { transition: none; }
+    .preview-slide-masuk-kiri,
+    .preview-slide-masuk-kanan { animation: none; }
 }
 
 .judul-produk {

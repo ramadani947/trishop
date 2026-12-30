@@ -151,7 +151,14 @@ require_once __DIR__ . '/../includes/header.php';
                             <?php foreach ($items as $item): ?>
                                 <tr>
                                     <td class="td-w-76">
-                                        <?= thumb_berkas('produk', $item['gambar'], 56) ?>
+                                        <?php if (!empty($item['warna_id']) && berkas_unggahan_ada('preview', $item['gambar_preview'])): ?>
+                                            <img src="<?= BASE_URL ?>/uploads/preview/<?= rawurlencode($item['gambar_preview']) ?>"
+                                                 alt="Preview <?= e($item['nama_warna'] ?? $item['nama_produk']) ?> <?= e($item['nama_produk']) ?>"
+                                                 class="rounded" loading="lazy"
+                                                 style="width:56px;height:56px;object-fit:contain;background:var(--tss-cream)">
+                                        <?php else: ?>
+                                            <?= thumb_berkas('produk', $item['gambar'], 56) ?>
+                                        <?php endif; ?>
                                     </td>
 
                                     <td>

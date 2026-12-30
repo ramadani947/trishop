@@ -49,7 +49,7 @@ $pilihan = [
     'template_id'  => 0,
     'qty'         => (int) ($_POST['qty'] ?? MIN_QTY_CUSTOM),
     'catatan'     => trim($_POST['catatan'] ?? ''),
-    'warna_id'    => (int) ($_POST['warna_id'] ?? 0),
+    'warna_id'    => (int) ($_POST['warna_id'] ?? ($daftarWarna[0]['id'] ?? 0)),
 ];
 
 // Ekstrak template_id dari sumber desain (tpl-<id> atau upload).
@@ -271,8 +271,16 @@ require_once __DIR__ . '/../includes/header.php';
                         <?php $warnaAwal = null; foreach ($daftarWarna as $w) { if ((int) $w['id'] === $pilihan['warna_id']) { $warnaAwal = $w; break; } } ?>
                         <div class="text-center mb-3">
                             <div id="mockup-stage-warna" style="position:relative;width:min(100%, 360px);height:260px;margin-inline:auto">
-                                <img id="preview-tas" src="<?= $warnaAwal && berkas_unggahan_ada('preview', $warnaAwal['gambar_preview']) ? BASE_URL . '/uploads/preview/' . rawurlencode($warnaAwal['gambar_preview']) : ($produk['gambar'] && berkas_unggahan_ada('produk', $produk['gambar']) ? BASE_URL . '/uploads/produk/' . rawurlencode($produk['gambar']) : '') ?>"
-                                     alt="Preview tas <?= e($produk['nama_produk']) ?> tanpa desain" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
+                                <?php if ($warnaAwal && berkas_unggahan_ada('preview', $warnaAwal['gambar_preview'])): ?>
+                                    <img id="preview-tas" src="<?= BASE_URL . '/uploads/preview/' . rawurlencode($warnaAwal['gambar_preview']) ?>"
+                                         alt="Preview <?= e($warnaAwal['nama_warna']) ?> <?= e($produk['nama_produk']) ?>" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
+                                <?php else: ?>
+                                    <span id="preview-tas-placeholder" class="preview-warna-placeholder">Pilih warna untuk melihat preview.</span>
+                                <?php endif; ?>
+                                <?php if (count($daftarWarna) > 1): ?>
+                                    <button type="button" class="preview-warna-nav preview-warna-nav-kiri" data-geser-warna="-1" aria-label="Warna sebelumnya">&#8249;</button>
+                                    <button type="button" class="preview-warna-nav preview-warna-nav-kanan" data-geser-warna="1" aria-label="Warna berikutnya">&#8250;</button>
+                                <?php endif; ?>
                             </div>
                         </div>
                         <?php if ($daftarWarna): ?>
@@ -423,10 +431,21 @@ require_once __DIR__ . '/../includes/header.php';
                 <div id="preview-desain-tas-wrapper" class="card mb-4">
                     <div class="card-header">Preview Desain pada Tas</div>
                     <div class="card-body">
+                        <?php
+                        $tasDesainAwal = null;
+                        if ($warnaAwal && berkas_unggahan_ada('preview-png', $warnaAwal['gambar_template_preview'])) {
+                            $tasDesainAwal = BASE_URL . '/uploads/preview-png/' . rawurlencode($warnaAwal['gambar_template_preview']);
+                        } elseif ($warnaAwal && berkas_unggahan_ada('preview', $warnaAwal['gambar_preview'])) {
+                            $tasDesainAwal = BASE_URL . '/uploads/preview/' . rawurlencode($warnaAwal['gambar_preview']);
+                        }
+                        ?>
                         <div id="design-stage" style="position:relative;width:min(100%, 360px);height:260px;margin-inline:auto;overflow:hidden">
-                            <?php $tasDesainAwal = $warnaAwal && berkas_unggahan_ada('preview-png', $warnaAwal['gambar_template_preview']) ? BASE_URL . '/uploads/preview-png/' . rawurlencode($warnaAwal['gambar_template_preview']) : ($warnaAwal && berkas_unggahan_ada('preview', $warnaAwal['gambar_preview']) ? BASE_URL . '/uploads/preview/' . rawurlencode($warnaAwal['gambar_preview']) : ($produk['gambar'] && berkas_unggahan_ada('produk', $produk['gambar']) ? BASE_URL . '/uploads/produk/' . rawurlencode($produk['gambar']) : '')) ?>
-<img id="preview-tas-desain" src="<?= $tasDesainAwal ?>"
-                                 alt="Tas untuk preview desain" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
+                            <?php if ($tasDesainAwal): ?>
+                                <img id="preview-tas-desain" src="<?= e($tasDesainAwal) ?>"
+                                     alt="Tas untuk preview desain" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
+                            <?php else: ?>
+                                <span id="preview-tas-desain-placeholder" class="preview-warna-placeholder">Pilih warna untuk melihat preview desain.</span>
+                            <?php endif; ?>
                             <img id="preview-desain" alt="Desain yang dapat digeser pada tas" hidden tabindex="0" role="img" aria-label="Desain dapat digeser. Gunakan tombol panah untuk mengatur posisi." style="position:absolute;object-fit:contain;mix-blend-mode:multiply;opacity:.9;cursor:move;touch-action:none;user-select:none">
                         </div>
                         <div class="mb-3">

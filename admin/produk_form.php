@@ -16,7 +16,7 @@ $data = [
     'nama_produk' => '',
     'deskripsi'   => '',
     'harga'       => '',
-    'gambar'      => null,
+    'gambar'      => '',
     'status'      => 'aktif',
 ];
 
@@ -219,30 +219,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['aksi'] ?? '', ['w
         $error = 'Harga harus berupa angka lebih besar dari nol.';
     }
 
-    // Proses unggah gambar bila ada file baru. Berkas lama baru dibuang setelah
-    // data produk berhasil disimpan ke basis data.
-    $namaGambar = $data['gambar'];
-    $gambarLamaUntukDihapus = null;
-
-    if ($error === '') {
-        $adaUnggahanBaru = is_array($_FILES['gambar'] ?? null)
-            && ($_FILES['gambar']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
-
-        // Gambar produk wajib ada: unggahan baru, atau gambar lama yang masih tersimpan (mode edit).
-        $gambarLamaAda = $isEdit && berkas_unggahan_ada('produk', $data['gambar']);
-
-        if (!$adaUnggahanBaru && !$gambarLamaAda) {
-            $error = 'Gambar produk wajib diisi.';
-        } elseif ($adaUnggahanBaru) {
-            $namaBaru = upload_file($_FILES['gambar'], 'produk', 2097152, 'produk-' . $data['nama_produk']);
-            if ($namaBaru === false) {
-                $error = 'Gambar produk gagal diunggah. Gunakan format JPG, PNG, atau WEBP maksimal 2 MB.';
-            } else {
-                $namaGambar = $namaBaru;
-                $gambarLamaUntukDihapus = $data['gambar'];
-            }
-        }
-    }
+    // Gambar katalog diambil dari preview tiap warna. Pertahankan nilai gambar
+    // lama untuk kompatibilitas data yang sudah ada, tanpa meminta unggahan baru.
+    $namaGambar = $data['gambar'] ?? '';
 
     if ($error === '') {
         if ($isEdit) {
@@ -268,11 +247,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($_POST['aksi'] ?? '', ['w
             set_flash('success', 'Produk berhasil ditambahkan.');
         }
 
-        // Hapus berkas gambar lama setelah data tersimpan ke basis data.
-        if ($gambarLamaUntukDihapus !== null) {
-            hapus_file('produk', $gambarLamaUntukDihapus);
-        }
-
         redirect(BASE_URL . '/admin/produk.php');
     }
 }
@@ -291,8 +265,6 @@ if ($isEdit) {
 
 $judulHalaman = $isEdit ? 'Edit Produk' : 'Tambah Produk';
 
-// Gambar produk wajib; gambar yang sudah tersimpan tidak perlu diunggah ulang saat edit.
-$gambarProdukAda = $isEdit && berkas_unggahan_ada('produk', $data['gambar'] ?? null);
 $menuAktif    = 'produk';
 require_once __DIR__ . '/../includes/admin_header.php';
 ?>
@@ -306,7 +278,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
                     <div class="alert alert-danger py-2"><?= e($error) ?></div>
                 <?php endif; ?>
 
-                <form method="post" enctype="multipart/form-data"><?= csrf_field() ?>
+                <form method="post"><?= csrf_field() ?>
 
                     <div class="mb-3">
                         <label for="nama_produk" class="form-label">Nama Produk</label>
@@ -330,19 +302,8 @@ require_once __DIR__ . '/../includes/admin_header.php';
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label for="gambar" class="form-label">
-                            Gambar Produk
-                            <?php if ($gambarProdukAda): ?>
-                                <span class="text-muted">(kosongkan bila tidak diganti)</span>
-                            <?php else: ?>
-                                <span class="text-danger">*</span>
-                            <?php endif; ?>
-                        </label>
-                        <?= kotak_gambar($gambarProdukAda ? BASE_URL . '/uploads/produk/' . $data['gambar'] : null, 160) ?>
-                        <input type="file" class="form-control" id="gambar" name="gambar"
-                               accept="image/jpeg,image/png,image/webp" <?= $gambarProdukAda ? '' : 'required' ?>>
-                        <div class="form-text"><?= $gambarProdukAda ? '' : 'Wajib diisi. ' ?>Format JPG, PNG, atau WEBP. Maksimal 2 MB.</div>
+                    <div class="alert alert-info py-2 mb-3">
+                        Gambar katalog produk menggunakan gambar preview dari setiap warna. Atur gambar tersebut setelah produk disimpan.
                     </div>
 
                     <div class="mb-4">

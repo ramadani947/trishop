@@ -62,12 +62,11 @@ require_once __DIR__ . '/../includes/header.php';
 <div class="row g-4 g-lg-5 mt-1">
 
     <div class="col-lg-6">
-        <div class="bingkai-detail">
-            <?php if ($produk['gambar']): ?>
-                <img src="<?= BASE_URL ?>/uploads/produk/<?= e($produk['gambar']) ?>" loading="lazy"
-                     alt="<?= e($produk['nama_produk']) ?>">
-            <?php else: ?>
-                <span class="tanpa-gambar">Tanpa gambar</span>
+        <div class="bingkai-detail" id="preview-produk-detail">
+            <span class="tanpa-gambar" id="placeholder-preview-detail">Pilih warna untuk melihat preview</span>
+            <?php if (count($daftarWarna) > 1): ?>
+                <button type="button" class="preview-warna-nav preview-warna-nav-kiri" data-geser-warna="-1" aria-label="Warna sebelumnya">&#8249;</button>
+                <button type="button" class="preview-warna-nav preview-warna-nav-kanan" data-geser-warna="1" aria-label="Warna berikutnya">&#8250;</button>
             <?php endif; ?>
         </div>
     </div>
@@ -104,7 +103,7 @@ require_once __DIR__ . '/../includes/header.php';
                                    data-warna-nama="<?= e($w['nama_warna']) ?>"
                                    data-warna-stok="<?= (int) $w['stok'] ?>"
                                    data-warna-gambar="<?= berkas_unggahan_ada('preview', $w['gambar_preview']) ? e(BASE_URL . '/uploads/preview/' . rawurlencode($w['gambar_preview'])) : '' ?>">
-                                <input type="radio" name="warna_id" value="<?= (int) $w['id'] ?>" required>
+                                <input type="radio" name="warna_id" value="<?= (int) $w['id'] ?>" required <?= (int) $w['id'] === (int) $daftarWarna[0]['id'] ? 'checked' : '' ?>>
                                 <span style="width:18px;height:18px;border-radius:50%;background:<?= e($w['kode_warna']) ?>;border:1px solid var(--garis)"></span>
                                 <span><?= e($w['nama_warna']) ?></span>
                             </label>
@@ -172,19 +171,60 @@ require_once __DIR__ . '/../includes/header.php';
 (function () {
     'use strict';
 
-    var elGambarProduk = document.querySelector('.bingkai-detail img');
-    var elFormWarnaId  = document.getElementById('form-warna-id');
+    var elPreviewProduk = document.getElementById('preview-produk-detail');
+    var elGambarProduk  = elPreviewProduk ? elPreviewProduk.querySelector('img') : null;
+    var elPlaceholder   = document.getElementById('placeholder-preview-detail');
+    var elFormWarnaId   = document.getElementById('form-warna-id');
     var elNamaWarna    = document.getElementById('warna-nama-terpilih');
     var elStokWarna    = document.getElementById('warna-stok-terpilih');
     var elChipStok     = document.getElementById('chip-stok-produk');
     var elQty          = document.getElementById('qty');
-    var radios         = document.querySelectorAll('input[name="warna_id"]');
+    var radios         = document.querySelectorAll('input[type="radio"][name="warna_id"]');
     var elTombol       = document.querySelector('button[type="submit"]');
 
-    if (!elGambarProduk || !elFormWarnaId || !elNamaWarna || !radios.length) return;
+    if (!elPreviewProduk || !elFormWarnaId || !elNamaWarna || !radios.length) return;
 
-    var gambarAsli = elGambarProduk.src;
-    var stokProdukAsli = elChipStok ? elChipStok.textContent : '';
+    var indeksWarnaSebelumnya = -1;
+    function animasikanPreview(arah) {
+        var elemen = elGambarProduk || elPlaceholder;
+        if (!elemen || !arah) return;
+        elemen.classList.remove('preview-slide-masuk-kiri', 'preview-slide-masuk-kanan');
+        void elemen.offsetWidth;
+        elemen.classList.add(arah < 0 ? 'preview-slide-masuk-kiri' : 'preview-slide-masuk-kanan');
+    }
+
+    function tampilkanPreviewWarna(src, namaWarna, arah) {
+        if (!src) {
+            if (elGambarProduk) {
+                elGambarProduk.remove();
+                elGambarProduk = null;
+            }
+            if (!elPlaceholder) {
+                elPlaceholder = document.createElement('span');
+                elPlaceholder.id = 'placeholder-preview-detail';
+                elPlaceholder.className = 'tanpa-gambar';
+                elPreviewProduk.appendChild(elPlaceholder);
+            }
+            elPlaceholder.textContent = namaWarna
+                ? 'Preview warna ' + namaWarna + ' belum tersedia.'
+                : 'Pilih warna untuk melihat preview';
+            animasikanPreview(arah);
+            return;
+        }
+
+        if (elPlaceholder) {
+            elPlaceholder.remove();
+            elPlaceholder = null;
+        }
+        if (!elGambarProduk) {
+            elGambarProduk = document.createElement('img');
+            elGambarProduk.loading = 'lazy';
+            elPreviewProduk.appendChild(elGambarProduk);
+        }
+        elGambarProduk.src = src;
+        elGambarProduk.alt = 'Preview ' + namaWarna + ' ' + <?= json_encode($produk['nama_produk'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+        animasikanPreview(arah);
+    }
 
     radios.forEach(function (radio) {
         radio.addEventListener('change', function () {
@@ -195,6 +235,9 @@ require_once __DIR__ . '/../includes/header.php';
             var warnaNama  = label.dataset.warnaNama;
             var warnaStok  = parseInt(label.dataset.warnaStok || '0', 10);
             var warnaGambar = label.dataset.warnaGambar;
+            var indeksWarna = Array.prototype.indexOf.call(radios, radio);
+            var arahGeser = indeksWarnaSebelumnya < 0 ? 0 : (indeksWarna > indeksWarnaSebelumnya ? 1 : -1);
+            indeksWarnaSebelumnya = indeksWarna;
 
             elFormWarnaId.value = warnaId;
             elNamaWarna.textContent = warnaNama;
@@ -219,13 +262,23 @@ require_once __DIR__ . '/../includes/header.php';
                 elTombol.disabled = warnaStok < 1;
             }
 
-            if (warnaGambar) {
-                elGambarProduk.src = warnaGambar;
-            } else {
-                elGambarProduk.src = gambarAsli;
-            }
+            tampilkanPreviewWarna(warnaGambar, warnaNama, arahGeser);
         });
     });
+
+    document.querySelectorAll('[data-geser-warna]').forEach(function (tombol) {
+        tombol.addEventListener('click', function () {
+            var indeksAktif = Array.prototype.findIndex.call(radios, function (radio) { return radio.checked; });
+            var langkah = parseInt(tombol.dataset.geserWarna, 10) || 1;
+            var indeksBerikut = (indeksAktif + langkah + radios.length) % radios.length;
+            radios[indeksBerikut].checked = true;
+            radios[indeksBerikut].dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+
+    // Radio pertama sudah dipilih di HTML; jalankan handler agar stok, preview,
+    // hidden input, dan tombol keranjang langsung tersinkron saat halaman dibuka.
+    radios[0].dispatchEvent(new Event('change', { bubbles: true }));
 })();
 </script>
 <?php endif; ?>
